@@ -11,7 +11,7 @@ From the menu bar:
 - Battery level (also shown next to the menu bar icon) and the audio codec in use
 - Noise Cancelling / Ambient Sound / Off
 - Ambient sound level (1–20) and Focus on Voice
-- Equalizer presets, plus Clear Bass and the 5-band custom EQ
+- Equalizer: the XM6's 10-band EQ (31 Hz–16 kHz, ±6) and its presets (Heavy, Clear, Hard, Soft, Custom, User 1–5). Older models get Clear Bass plus 5 bands.
 
 In Settings (⌘,):
 
@@ -68,7 +68,7 @@ The code is split into two parts:
 | `Sources/SonyProtocol` | Platform-independent protocol code: framing, commands, response decoding and the ACK/sequence state machine. Covered by `swift test`. |
 | `Sources/XM6Connect` | The macOS app: IOBluetooth RFCOMM transport, `HeadphoneController`, and the SwiftUI menu bar and settings UI. |
 
-The protocol knowledge comes from community reverse-engineering, especially the Sony headphones support in [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge). This is an independent Swift implementation.
+The protocol knowledge comes from community reverse-engineering, especially the Sony headphones support in [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) and the XM6 notes in [mos9527/SonyHeadphonesClient](https://github.com/mos9527/SonyHeadphonesClient). This is an independent Swift implementation.
 
 ## Status and known gaps
 

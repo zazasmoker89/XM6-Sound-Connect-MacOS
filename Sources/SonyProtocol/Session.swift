@@ -95,9 +95,13 @@ public final class Session {
         enqueue(.equalizer)
     }
 
-    public func setEqualizerBands(_ bands: EqualizerBands) {
-        state.equalizer = Equalizer(preset: .manual, bands: bands)
-        enqueue(.setEqualizerBands(bands))
+    /// Sends new band levels. Built-in presets can't be edited, so edits made
+    /// while one is selected are saved to the Custom preset (as Sony's app does).
+    public func setEqualizerBands(_ equalizer: Equalizer) {
+        var value = equalizer
+        if !value.preset.isCustomizable { value.preset = .custom }
+        state.equalizer = value
+        enqueue(.setEqualizerBands(value))
     }
 
     public func setSpeakToChat(_ enabled: Bool) {

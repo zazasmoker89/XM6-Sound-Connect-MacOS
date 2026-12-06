@@ -212,7 +212,7 @@ final class HeadphoneController: ObservableObject {
     }
 
     func setEqualizerPreset(_ preset: EqualizerPreset) { apply { $0.setEqualizerPreset(preset) } }
-    func setEqualizerBands(_ bands: EqualizerBands) { apply { $0.setEqualizerBands(bands) } }
+    func setEqualizerBands(_ equalizer: Equalizer) { apply { $0.setEqualizerBands(equalizer) } }
     func setSpeakToChat(_ enabled: Bool) { apply { $0.setSpeakToChat(enabled) } }
     func setSpeakToChatConfig(_ config: SpeakToChatConfig) { apply { $0.setSpeakToChatConfig(config) } }
     func setPauseWhenTakenOff(_ enabled: Bool) { apply { $0.setPauseWhenTakenOff(enabled) } }

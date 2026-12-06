@@ -39,7 +39,7 @@ struct MenuContentView: View {
             FooterView()
         }
         .padding(16)
-        .frame(width: 320)
+        .frame(width: 380)
     }
 }
 
@@ -135,66 +135,85 @@ private struct NoiseControlSection: View {
 
 private struct EqualizerSection: View {
     @EnvironmentObject var controller: HeadphoneController
-    @State private var editing: EqualizerBands?
+    /// Band values while a slider is being dragged; sent on release.
+    @State private var editing: Equalizer?
 
     var body: some View {
+        let current = controller.state.equalizer
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Equalizer").font(.subheadline.weight(.semibold))
                 Spacer()
                 Picker("Preset", selection: Binding(
-                    get: { controller.state.equalizer?.preset ?? .off },
+                    get: { current?.preset ?? .off },
                     set: { controller.setEqualizerPreset($0) }
                 )) {
-                    ForEach(EqualizerPreset.allCases) { preset in
+                    ForEach(presets(for: current)) { preset in
                         Text(preset.title).tag(preset)
                     }
                 }
                 .labelsHidden()
                 .frame(width: 140)
             }
-            .disabled(controller.state.equalizer == nil)
+            .disabled(current == nil)
 
-            if let eq = controller.state.equalizer {
-                let bands = editing ?? eq.bands
-                HStack(alignment: .bottom, spacing: 6) {
-                    BandSlider(label: "Clear\nBass", value: bands.clearBass) { value, done in
-                        var b = bands; b.clearBass = value; update(b, done: done)
+            if let current {
+                let eq = editing ?? current
+                let layout = eq.layout
+                HStack(alignment: .bottom, spacing: 2) {
+                    if layout.hasClearBass {
+                        BandSlider(label: "Clear\nBass", value: eq.clearBass, range: layout.range) { value, done in
+                            var e = eq; e.clearBass = value; update(e, done: done)
+                        }
+                        Divider().frame(height: 120)
                     }
-                    Divider().frame(height: 120)
-                    ForEach(0..<5, id: \.self) { i in
-                        BandSlider(label: EqualizerBands.bandLabels[i], value: bands.bands[safe: i] ?? 0) { value, done in
-                            var b = bands
-                            if b.bands.indices.contains(i) { b.bands[i] = value }
-                            update(b, done: done)
+                    ForEach(0..<layout.bandCount, id: \.self) { i in
+                        BandSlider(label: layout.bandLabels[i], value: eq.bands[safe: i] ?? 0, range: layout.range) { value, done in
+                            var e = eq
+                            if e.bands.indices.contains(i) { e.bands[i] = value }
+                            update(e, done: done)
                         }
                     }
                 }
                 .frame(maxWidth: .infinity)
 
                 HStack {
+                    if !current.preset.isCustomizable {
+                        Text("Moving a slider switches to Custom.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     Spacer()
-                    Button("Reset to Flat") { controller.setEqualizerBands(.flat) }
+                    Button("Reset to Flat") { controller.setEqualizerBands(current.flattened) }
                         .controlSize(.small)
                 }
             }
         }
     }
 
-    private func update(_ bands: EqualizerBands, done: Bool) {
+    /// The model's presets, plus the active one if it isn't in the list.
+    private func presets(for eq: Equalizer?) -> [EqualizerPreset] {
+        guard let eq else { return [] }
+        var list = eq.layout.presets
+        if !list.contains(eq.preset) { list.insert(eq.preset, at: 0) }
+        return list
+    }
+
+    private func update(_ eq: Equalizer, done: Bool) {
         if done {
             editing = nil
-            controller.setEqualizerBands(bands)
+            controller.setEqualizerBands(eq)
         } else {
-            editing = bands
+            editing = eq
         }
     }
 }
 
-/// A vertical -10...+10 slider.
+/// A vertical slider for one EQ band.
 private struct BandSlider: View {
     let label: String
     let value: Int
+    let range: ClosedRange<Int>
     let onChange: (Int, Bool) -> Void
 
     var body: some View {
@@ -204,7 +223,7 @@ private struct BandSlider: View {
                 .foregroundStyle(.secondary)
             Slider(
                 value: Binding(get: { Double(value) }, set: { onChange(Int($0.rounded()), false) }),
-                in: -10...10,
+                in: Double(range.lowerBound)...Double(range.upperBound),
                 step: 1,
                 onEditingChanged: { editing in
                     if !editing { onChange(value, true) }
@@ -212,9 +231,11 @@ private struct BandSlider: View {
             )
             .rotationEffect(.degrees(-90))
             .frame(width: 100, height: 22)
-            .frame(width: 32, height: 100)
+            .frame(width: 26, height: 100)
             Text(label)
                 .font(.caption2)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
                 .multilineTextAlignment(.center)
                 .frame(height: 26)
         }

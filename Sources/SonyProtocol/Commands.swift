@@ -123,14 +123,19 @@ extension Command {
         Command([Code.equalizerSet, 0x00, preset.rawValue, 0x00])
     }
 
-    /// Sets Clear Bass and the 5 bands. The headphones switch to the "manual" preset.
-    public static func setEqualizerBands(_ bands: EqualizerBands) -> Command {
-        var p: [UInt8] = [Code.equalizerSet, 0x00, EqualizerPreset.manual.rawValue, 0x06]
-        p.append(UInt8(bands.clearBass.clamped(to: EqualizerBands.range) + 10))
-        for i in 0..<5 {
-            let v = i < bands.bands.count ? bands.bands[i] : 0
-            p.append(UInt8(v.clamped(to: EqualizerBands.range) + 10))
+    /// Sets the band levels, stored under `equalizer.preset`.
+    ///
+    /// 5-band layout: [0x58, 0x00, preset, 6, clearBass+10, b1+10 ... b5+10]
+    /// 10-band layout: [0x58, 0x00, preset, 10, b1+6 ... b10+6]
+    public static func setEqualizerBands(_ equalizer: Equalizer) -> Command {
+        let layout = equalizer.layout
+        var values: [Int] = []
+        if layout.hasClearBass { values.append(equalizer.clearBass) }
+        for i in 0..<layout.bandCount {
+            values.append(i < equalizer.bands.count ? equalizer.bands[i] : 0)
         }
+        var p: [UInt8] = [Code.equalizerSet, 0x00, equalizer.preset.rawValue, UInt8(values.count)]
+        p += values.map { UInt8($0.clamped(to: layout.range) + layout.offset) }
         return Command(p)
     }
 

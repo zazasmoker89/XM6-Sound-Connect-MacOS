@@ -32,21 +32,68 @@ public struct AmbientSoundControl: Equatable, Sendable {
     public static let levelRange = 1...20
 }
 
-public enum EqualizerPreset: UInt8, CaseIterable, Sendable, Identifiable {
-    case off = 0x00
-    case bright = 0x10
-    case excited = 0x11
-    case mellow = 0x12
-    case relaxed = 0x13
-    case vocal = 0x14
-    case trebleBoost = 0x15
-    case bassBoost = 0x16
-    case speech = 0x17
-    case manual = 0xa0
-    case custom1 = 0xa1
-    case custom2 = 0xa2
+/// How a model's equalizer is laid out on the wire.
+public enum EqualizerLayout: Equatable, Sendable {
+    /// WH-1000XM5 and similar: Clear Bass + 5 bands, each -10...+10.
+    case fiveBandClearBass
+    /// WH-1000XM6 and similar: 10 bands, each -6...+6, no Clear Bass.
+    case tenBand
 
+    public var bandCount: Int { self == .tenBand ? 10 : 5 }
+    public var hasClearBass: Bool { self == .fiveBandClearBass }
+    public var range: ClosedRange<Int> { self == .tenBand ? -6...6 : -10...10 }
+    /// Added to each value before it is sent.
+    var offset: Int { self == .tenBand ? 6 : 10 }
+
+    public var bandLabels: [String] {
+        switch self {
+        case .fiveBandClearBass: return ["400", "1k", "2.5k", "6.3k", "16k"]
+        case .tenBand: return ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"]
+        }
+    }
+
+    /// The presets the model accepts.
+    public var presets: [EqualizerPreset] {
+        switch self {
+        case .fiveBandClearBass:
+            return [.off, .bright, .excited, .mellow, .relaxed, .vocal, .trebleBoost, .bassBoost, .speech,
+                    .custom, .user1, .user2]
+        case .tenBand:
+            // Firmware 3.x rejects the older preset codes.
+            return [.heavy, .clear, .hard, .soft, .custom, .user1, .user2, .user3, .user4, .user5]
+        }
+    }
+}
+
+/// An equalizer preset id. Unknown ids are kept so new firmware doesn't break decoding.
+public struct EqualizerPreset: Hashable, Sendable, Identifiable {
+    public let rawValue: UInt8
+    public init(rawValue: UInt8) { self.rawValue = rawValue }
     public var id: UInt8 { rawValue }
+
+    public static let off = EqualizerPreset(rawValue: 0x00)
+    public static let bright = EqualizerPreset(rawValue: 0x10)
+    public static let excited = EqualizerPreset(rawValue: 0x11)
+    public static let mellow = EqualizerPreset(rawValue: 0x12)
+    public static let relaxed = EqualizerPreset(rawValue: 0x13)
+    public static let vocal = EqualizerPreset(rawValue: 0x14)
+    public static let trebleBoost = EqualizerPreset(rawValue: 0x15)
+    public static let bassBoost = EqualizerPreset(rawValue: 0x16)
+    public static let speech = EqualizerPreset(rawValue: 0x17)
+    public static let heavy = EqualizerPreset(rawValue: 0x30)
+    public static let clear = EqualizerPreset(rawValue: 0x31)
+    public static let hard = EqualizerPreset(rawValue: 0x32)
+    public static let soft = EqualizerPreset(rawValue: 0x33)
+    /// "Custom" on the XM6, "Manual" on the XM5.
+    public static let custom = EqualizerPreset(rawValue: 0xa0)
+    public static let user1 = EqualizerPreset(rawValue: 0xa1)
+    public static let user2 = EqualizerPreset(rawValue: 0xa2)
+    public static let user3 = EqualizerPreset(rawValue: 0xa3)
+    public static let user4 = EqualizerPreset(rawValue: 0xa4)
+    public static let user5 = EqualizerPreset(rawValue: 0xa5)
+
+    /// Whether band edits can be saved into this preset.
+    public var isCustomizable: Bool { (0xa0...0xa5).contains(rawValue) }
 
     public var title: String {
         switch self {
@@ -59,36 +106,35 @@ public enum EqualizerPreset: UInt8, CaseIterable, Sendable, Identifiable {
         case .trebleBoost: return "Treble Boost"
         case .bassBoost: return "Bass Boost"
         case .speech: return "Speech"
-        case .manual: return "Manual"
-        case .custom1: return "Custom 1"
-        case .custom2: return "Custom 2"
+        case .heavy: return "Heavy"
+        case .clear: return "Clear"
+        case .hard: return "Hard"
+        case .soft: return "Soft"
+        case .custom: return "Custom"
+        default:
+            if (0xa1...0xa5).contains(rawValue) { return "User \(rawValue - 0xa0)" }
+            return String(format: "Preset 0x%02x", rawValue)
         }
-    }
-}
-
-/// Clear Bass plus a 5-band graphic EQ. Every value is in -10...+10.
-public struct EqualizerBands: Equatable, Sendable {
-    public var clearBass: Int
-    /// 400 Hz, 1 kHz, 2.5 kHz, 6.3 kHz, 16 kHz.
-    public var bands: [Int]
-
-    public static let range = -10...10
-    public static let bandLabels = ["400", "1k", "2.5k", "6.3k", "16k"]
-    public static let flat = EqualizerBands(clearBass: 0, bands: [0, 0, 0, 0, 0])
-
-    public init(clearBass: Int, bands: [Int]) {
-        self.clearBass = clearBass
-        self.bands = bands
     }
 }
 
 public struct Equalizer: Equatable, Sendable {
     public var preset: EqualizerPreset
-    public var bands: EqualizerBands
+    public var layout: EqualizerLayout
+    /// Only used by `.fiveBandClearBass`.
+    public var clearBass: Int
+    public var bands: [Int]
 
-    public init(preset: EqualizerPreset, bands: EqualizerBands) {
+    public init(preset: EqualizerPreset, layout: EqualizerLayout, clearBass: Int = 0, bands: [Int]) {
         self.preset = preset
+        self.layout = layout
+        self.clearBass = clearBass
         self.bands = bands
+    }
+
+    /// The same layout and preset with every band at 0.
+    public var flattened: Equalizer {
+        Equalizer(preset: preset, layout: layout, clearBass: 0, bands: Array(repeating: 0, count: layout.bandCount))
     }
 }
 

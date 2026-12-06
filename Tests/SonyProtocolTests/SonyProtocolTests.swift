@@ -72,14 +72,24 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual(cmd.payload, [0x68, 0x15, 0x01, 0x00, 0x00, 0x00, 0x0a])
     }
 
-    func testEqualizerBands() {
-        let cmd = Command.setEqualizerBands(EqualizerBands(clearBass: 5, bands: [-10, -2, 0, 3, 10]))
-        XCTAssertEqual(cmd.payload, [0x58, 0x00, 0xa0, 0x06, 15, 0, 8, 10, 13, 20])
+    func testEqualizerFiveBand() {
+        let eq = Equalizer(preset: .custom, layout: .fiveBandClearBass, clearBass: 5, bands: [-10, -2, 0, 3, 10])
+        XCTAssertEqual(Command.setEqualizerBands(eq).payload, [0x58, 0x00, 0xa0, 0x06, 15, 0, 8, 10, 13, 20])
     }
 
-    func testEqualizerBandsClamp() {
-        let cmd = Command.setEqualizerBands(EqualizerBands(clearBass: 99, bands: [-99]))
-        XCTAssertEqual(cmd.payload, [0x58, 0x00, 0xa0, 0x06, 20, 0, 10, 10, 10, 10])
+    func testEqualizerFiveBandClamp() {
+        let eq = Equalizer(preset: .custom, layout: .fiveBandClearBass, clearBass: 99, bands: [-99])
+        XCTAssertEqual(Command.setEqualizerBands(eq).payload, [0x58, 0x00, 0xa0, 0x06, 20, 0, 10, 10, 10, 10])
+    }
+
+    func testEqualizerTenBand() {
+        let eq = Equalizer(preset: .user2, layout: .tenBand, bands: [-6, -3, 0, 1, 2, 3, 4, 5, 6, 9])
+        XCTAssertEqual(Command.setEqualizerBands(eq).payload,
+                       [0x58, 0x00, 0xa2, 0x0a, 0, 3, 6, 7, 8, 9, 10, 11, 12, 12])
+    }
+
+    func testEqualizerPreset() {
+        XCTAssertEqual(Command.setEqualizerPreset(.heavy).payload, [0x58, 0x00, 0x30, 0x00])
     }
 
     func testInvertedBooleans() {
@@ -122,9 +132,25 @@ final class DecoderTests: XCTestCase {
                        .ambientSound(AmbientSoundControl(mode: .off, focusOnVoice: true, level: 5), extended: true))
     }
 
-    func testEqualizer() {
+    func testEqualizerFiveBand() {
         XCTAssertEqual(Decoder.decode(type: .command1, payload: [0x57, 0x00, 0x16, 0x06, 13, 16, 12, 10, 10, 11]),
-                       .equalizer(Equalizer(preset: .bassBoost, bands: EqualizerBands(clearBass: 3, bands: [6, 2, 0, 0, 1]))))
+                       .equalizer(Equalizer(preset: .bassBoost, layout: .fiveBandClearBass, clearBass: 3, bands: [6, 2, 0, 0, 1])))
+    }
+
+    func testEqualizerTenBand() {
+        XCTAssertEqual(Decoder.decode(type: .command1, payload: [0x57, 0x00, 0x30, 0x0a, 12, 10, 8, 6, 6, 6, 5, 4, 6, 0]),
+                       .equalizer(Equalizer(preset: .heavy, layout: .tenBand, bands: [6, 4, 2, 0, 0, 0, -1, -2, 0, -6])))
+    }
+
+    func testEqualizerUnknownPresetIsKept() {
+        guard case .equalizer(let eq)? = Decoder.decode(type: .command1, payload: [0x59, 0x00, 0x77, 0x0a] + Array(repeating: 6, count: 10)) else {
+            return XCTFail("expected equalizer")
+        }
+        XCTAssertEqual(eq.preset.rawValue, 0x77)
+    }
+
+    func testEqualizerPresetOnly() {
+        XCTAssertEqual(Decoder.decode(type: .command1, payload: [0x59, 0x00, 0x31, 0x00]), .equalizerPreset(.clear))
     }
 
     func testSystemSettings() {
@@ -192,6 +218,14 @@ final class SessionTests: XCTestCase {
         session.tick(now: t0.addingTimeInterval(1.5))
         XCTAssertEqual(sent.count, 2)
         XCTAssertEqual(sent[0], sent[1])
+    }
+
+    func testEditingBuiltInPresetSwitchesToCustom() {
+        var sent: [[UInt8]] = []
+        let session = Session { sent.append($0) }
+        session.setEqualizerBands(Equalizer(preset: .heavy, layout: .tenBand, bands: Array(repeating: 1, count: 10)))
+        XCTAssertEqual(session.state.equalizer?.preset, .custom)
+        XCTAssertEqual(frames(sent).last?.payload.prefix(4), [0x58, 0x00, 0xa0, 0x0a])
     }
 
     func testQueuedSetCommandsCollapse() {

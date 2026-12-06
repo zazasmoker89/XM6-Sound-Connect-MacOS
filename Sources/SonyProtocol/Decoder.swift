@@ -9,6 +9,8 @@ public enum Update: Equatable, Sendable {
     /// `extended` tells whether the device uses the 8-byte (0x17) form.
     case ambientSound(AmbientSoundControl, extended: Bool)
     case equalizer(Equalizer)
+    /// The preset changed but the message carried no band values.
+    case equalizerPreset(EqualizerPreset)
     case speakToChatEnabled(Bool)
     case speakToChatConfig(SpeakToChatConfig)
     case pauseWhenTakenOff(Bool)
@@ -58,11 +60,23 @@ public enum Decoder {
             return decodeAmbient(p)
 
         case Code.equalizerRet, Code.equalizerNotify:
-            // [code, 0x00, preset, 0x06, clearBass+10, b1+10 ... b5+10]
-            guard p.count >= 10, let preset = EqualizerPreset(rawValue: p[2]) else { return nil }
-            let clearBass = Int(p[4]) - 10
-            let bands = (5..<10).map { Int(p[$0]) - 10 }
-            return .equalizer(Equalizer(preset: preset, bands: EqualizerBands(clearBass: clearBass, bands: bands)))
+            // [code, 0x00, preset, count, values...]
+            guard p.count >= 4, p[1] == 0x00 else { return nil }
+            let preset = EqualizerPreset(rawValue: p[2])
+            let count = Int(p[3])
+            guard p.count >= 4 + count else { return nil }
+            let values = p[4..<(4 + count)].map(Int.init)
+            switch count {
+            case 0:
+                return .equalizerPreset(preset)
+            case 6: // Clear Bass + 5 bands, offset 10 (WH-1000XM5)
+                return .equalizer(Equalizer(preset: preset, layout: .fiveBandClearBass,
+                                            clearBass: values[0] - 10, bands: values[1...].map { $0 - 10 }))
+            case 10: // 10 bands, offset 6 (WH-1000XM6)
+                return .equalizer(Equalizer(preset: preset, layout: .tenBand, bands: values.map { $0 - 6 }))
+            default:
+                return nil
+            }
 
         case Code.systemRet, Code.systemNotify:
             guard p.count >= 3 else { return nil }
@@ -129,6 +143,7 @@ extension HeadphoneState {
         case .codec(let c): codec = c
         case .ambientSound(let a, _): ambientSound = a
         case .equalizer(let e): equalizer = e
+        case .equalizerPreset(let preset): equalizer?.preset = preset
         case .speakToChatEnabled(let v): speakToChatEnabled = v
         case .speakToChatConfig(let c): speakToChatConfig = c
         case .pauseWhenTakenOff(let v): pauseWhenTakenOff = v

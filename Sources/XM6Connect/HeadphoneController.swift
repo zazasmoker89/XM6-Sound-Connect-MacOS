@@ -1,0 +1,248 @@
+#if os(macOS)
+import Foundation
+import IOBluetooth
+import SonyProtocol
+
+/// Owns the Bluetooth connection and exposes the headphone state to SwiftUI.
+@MainActor
+final class HeadphoneController: ObservableObject {
+    enum ConnectionState: Equatable {
+        case noDevice
+        case disconnected
+        case connecting
+        case connected
+        case failed(String)
+    }
+
+    struct PairedDevice: Identifiable, Hashable {
+        let id: String // Bluetooth address
+        let name: String
+    }
+
+    @Published private(set) var connection: ConnectionState = .disconnected
+    @Published private(set) var state = HeadphoneState()
+    @Published private(set) var pairedDevices: [PairedDevice] = []
+    @Published var selectedDeviceID: String? {
+        didSet { UserDefaults.standard.set(selectedDeviceID, forKey: "selectedDeviceID") }
+    }
+    @Published private(set) var log: [String] = []
+
+    var deviceName: String {
+        pairedDevices.first { $0.id == selectedDeviceID }?.name ?? "WH-1000XM6"
+    }
+
+    private var transport: BluetoothTransport?
+    private var session: Session?
+    private var tickTimer: Timer?
+    private var batteryTimer: Timer?
+    private var connectObserver: IOBluetoothUserNotification?
+    private var disconnectObserver: IOBluetoothUserNotification?
+    private let notificationTarget = NotificationTarget()
+
+    init() {
+        selectedDeviceID = UserDefaults.standard.string(forKey: "selectedDeviceID")
+        notificationTarget.controller = self
+        refreshPairedDevices()
+        // Connect automatically whenever the headphones connect to the Mac.
+        connectObserver = IOBluetoothDevice.register(
+            forConnectNotifications: notificationTarget,
+            selector: #selector(NotificationTarget.deviceConnected(_:device:))
+        )
+        connect()
+    }
+
+    // MARK: Devices
+
+    /// Lists paired Sony headphones, preferring the WH-1000XM6.
+    func refreshPairedDevices() {
+        let devices = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []
+        pairedDevices = devices
+            .compactMap { device -> PairedDevice? in
+                guard let name = device.name, let address = device.addressString else { return nil }
+                return PairedDevice(id: address, name: name)
+            }
+            .filter { Self.looksLikeSony($0.name) }
+            .sorted { lhs, rhs in
+                lhs.name.contains("XM6") && !rhs.name.contains("XM6")
+            }
+
+        if selectedDeviceID == nil || !pairedDevices.contains(where: { $0.id == selectedDeviceID }) {
+            selectedDeviceID = pairedDevices.first?.id
+        }
+        if pairedDevices.isEmpty && connection != .connected {
+            connection = .noDevice
+        }
+    }
+
+    private static func looksLikeSony(_ name: String) -> Bool {
+        let prefixes = ["WH-", "WF-", "WI-", "LinkBuds", "ULT WEAR", "INZONE"]
+        return prefixes.contains { name.localizedCaseInsensitiveContains($0) }
+    }
+
+    func select(_ id: String) {
+        guard id != selectedDeviceID else { return }
+        disconnect()
+        selectedDeviceID = id
+        connect()
+    }
+
+    // MARK: Connection
+
+    func connect() {
+        guard connection != .connecting, connection != .connected else { return }
+        refreshPairedDevices()
+        guard let id = selectedDeviceID, let device = IOBluetoothDevice(addressString: id) else {
+            connection = .noDevice
+            return
+        }
+        // Only try when the headphones are actually connected to this Mac; the
+        // connect notification will call us again when they are.
+        guard device.isConnected() else {
+            connection = .disconnected
+            return
+        }
+
+        connection = .connecting
+        let transport = BluetoothTransport(device: device)
+        let session = Session { [weak transport] bytes in transport?.write(bytes) }
+        session.log = { [weak self] message in
+            Task { @MainActor in self?.appendLog(message) }
+        }
+        session.onUpdate = { [weak self, weak session] _ in
+            guard let self, let session else { return }
+            self.state = session.state
+            if self.connection == .connecting { self.connection = .connected }
+        }
+
+        transport.onOpen = { [weak self, weak session] in
+            self?.appendLog("Control channel open")
+            session?.start()
+        }
+        transport.onData = { [weak session] bytes in
+            session?.receive(bytes)
+        }
+        transport.onClose = { [weak self] error in
+            guard let self else { return }
+            self.teardown()
+            if let error {
+                self.connection = .failed(error.localizedDescription)
+                self.appendLog("Closed: \(error.localizedDescription)")
+            } else {
+                self.connection = .disconnected
+                self.appendLog("Disconnected")
+            }
+        }
+
+        self.transport = transport
+        self.session = session
+
+        disconnectObserver = device.register(
+            forDisconnectNotification: notificationTarget,
+            selector: #selector(NotificationTarget.deviceDisconnected(_:device:))
+        )
+
+        tickTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.session?.tick() }
+        }
+        // Battery level is pushed by the headphones, but poll occasionally too.
+        batteryTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.session?.enqueue(.battery) }
+        }
+
+        transport.open()
+    }
+
+    func disconnect() {
+        teardown()
+        connection = .disconnected
+    }
+
+    private func teardown() {
+        tickTimer?.invalidate()
+        batteryTimer?.invalidate()
+        tickTimer = nil
+        batteryTimer = nil
+        disconnectObserver?.unregister()
+        disconnectObserver = nil
+        transport?.onClose = nil
+        transport?.close()
+        transport = nil
+        session = nil
+        state = HeadphoneState()
+    }
+
+    fileprivate func handleDeviceConnected(_ device: IOBluetoothDevice) {
+        guard let name = device.name, Self.looksLikeSony(name) else { return }
+        refreshPairedDevices()
+        if device.addressString == selectedDeviceID || selectedDeviceID == nil {
+            selectedDeviceID = device.addressString
+            // Give the audio profiles a moment to settle before opening RFCOMM.
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                self?.connect()
+            }
+        }
+    }
+
+    fileprivate func handleDeviceDisconnected(_ device: IOBluetoothDevice) {
+        guard device.addressString == selectedDeviceID else { return }
+        disconnect()
+    }
+
+    // MARK: Settings
+
+    func refresh() { session?.refreshAll() }
+
+    func setNoiseMode(_ mode: NoiseMode) {
+        var value = state.ambientSound ?? AmbientSoundControl(mode: mode, focusOnVoice: false, level: 20)
+        value.mode = mode
+        apply { $0.setAmbientSound(value) }
+    }
+
+    func setAmbientLevel(_ level: Int, committed: Bool) {
+        guard var value = state.ambientSound else { return }
+        value.level = level
+        apply { $0.setAmbientSound(value, committed: committed) }
+    }
+
+    func setFocusOnVoice(_ enabled: Bool) {
+        guard var value = state.ambientSound else { return }
+        value.focusOnVoice = enabled
+        apply { $0.setAmbientSound(value) }
+    }
+
+    func setEqualizerPreset(_ preset: EqualizerPreset) { apply { $0.setEqualizerPreset(preset) } }
+    func setEqualizerBands(_ bands: EqualizerBands) { apply { $0.setEqualizerBands(bands) } }
+    func setSpeakToChat(_ enabled: Bool) { apply { $0.setSpeakToChat(enabled) } }
+    func setSpeakToChatConfig(_ config: SpeakToChatConfig) { apply { $0.setSpeakToChatConfig(config) } }
+    func setPauseWhenTakenOff(_ enabled: Bool) { apply { $0.setPauseWhenTakenOff(enabled) } }
+    func setAutomaticPowerOff(_ value: AutomaticPowerOff) { apply { $0.setAutomaticPowerOff(value) } }
+    func setVoiceGuidance(_ enabled: Bool) { apply { $0.setVoiceGuidance(enabled) } }
+    func powerOff() { apply { $0.enqueue(.powerOff) } }
+
+    private func apply(_ change: (Session) -> Void) {
+        guard let session else { return }
+        change(session)
+        state = session.state
+    }
+
+    private func appendLog(_ message: String) {
+        let stamp = Date().formatted(date: .omitted, time: .standard)
+        log.append("\(stamp)  \(message)")
+        if log.count > 500 { log.removeFirst(log.count - 500) }
+    }
+}
+
+/// IOBluetooth delivers notifications through Objective-C selectors.
+private final class NotificationTarget: NSObject {
+    weak var controller: HeadphoneController?
+
+    @objc func deviceConnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        Task { @MainActor [weak controller = self.controller] in controller?.handleDeviceConnected(device) }
+    }
+
+    @objc func deviceDisconnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        Task { @MainActor [weak controller = self.controller] in controller?.handleDeviceDisconnected(device) }
+    }
+}
+#endif

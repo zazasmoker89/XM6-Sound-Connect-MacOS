@@ -1,0 +1,26 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run protocol tests
+        run: swift test
+
+      - name: Build app bundle
+        run: ./scripts/build-app.sh
+
+      - name: Zip app
+        run: cd build && ditto -c -k --keepParent "XM6 Connect.app" XM6Connect.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XM6Connect
+          path: build/XM6Connect.zip

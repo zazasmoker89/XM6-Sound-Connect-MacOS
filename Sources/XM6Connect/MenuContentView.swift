@@ -1,0 +1,252 @@
+#if os(macOS)
+import SwiftUI
+import SonyProtocol
+
+struct MenuContentView: View {
+    @EnvironmentObject var controller: HeadphoneController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HeaderView()
+
+            switch controller.connection {
+            case .connected:
+                Divider()
+                NoiseControlSection()
+                Divider()
+                EqualizerSection()
+            case .connecting:
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text("Connecting…").foregroundStyle(.secondary)
+                }
+            case .noDevice:
+                Text("No paired Sony headphones found. Pair your WH-1000XM6 in System Settings › Bluetooth first.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            case .disconnected:
+                Text("Headphones aren't connected to this Mac.")
+                    .foregroundStyle(.secondary)
+                Button("Connect") { controller.connect() }
+            case .failed(let message):
+                Text(message)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Try Again") { controller.connect() }
+            }
+
+            Divider()
+            FooterView()
+        }
+        .padding(16)
+        .frame(width: 320)
+    }
+}
+
+private struct HeaderView: View {
+    @EnvironmentObject var controller: HeadphoneController
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "headphones")
+                .font(.system(size: 26))
+                .foregroundStyle(.tint)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(controller.deviceName).font(.headline)
+                HStack(spacing: 8) {
+                    if let battery = controller.state.battery {
+                        Label("\(battery.level)%", systemImage: batterySymbol(battery))
+                    }
+                    if let codec = controller.state.codec {
+                        Text(codec.title)
+                            .padding(.horizontal, 5)
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+    }
+
+    private func batterySymbol(_ battery: Battery) -> String {
+        if battery.charging { return "battery.100.bolt" }
+        switch battery.level {
+        case ..<13: return "battery.0"
+        case ..<38: return "battery.25"
+        case ..<63: return "battery.50"
+        case ..<88: return "battery.75"
+        default: return "battery.100"
+        }
+    }
+}
+
+private struct NoiseControlSection: View {
+    @EnvironmentObject var controller: HeadphoneController
+    @State private var draggingLevel: Double?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Noise Control").font(.subheadline.weight(.semibold))
+
+            Picker("Mode", selection: Binding(
+                get: { controller.state.ambientSound?.mode ?? .off },
+                set: { controller.setNoiseMode($0) }
+            )) {
+                Text("Noise Cancelling").tag(NoiseMode.noiseCancelling)
+                Text("Ambient").tag(NoiseMode.ambientSound)
+                Text("Off").tag(NoiseMode.off)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .disabled(controller.state.ambientSound == nil)
+
+            if let ambient = controller.state.ambientSound, ambient.mode == .ambientSound {
+                HStack {
+                    Image(systemName: "speaker.wave.1").foregroundStyle(.secondary)
+                    Slider(
+                        value: Binding(
+                            get: { draggingLevel ?? Double(ambient.level) },
+                            set: { draggingLevel = $0 }
+                        ),
+                        in: 1...20,
+                        step: 1,
+                        onEditingChanged: { editing in
+                            if !editing, let level = draggingLevel {
+                                controller.setAmbientLevel(Int(level), committed: true)
+                                draggingLevel = nil
+                            }
+                        }
+                    )
+                    Image(systemName: "speaker.wave.3").foregroundStyle(.secondary)
+                    Text("\(Int(draggingLevel ?? Double(ambient.level)))")
+                        .monospacedDigit()
+                        .frame(width: 22, alignment: .trailing)
+                }
+                Toggle("Focus on Voice", isOn: Binding(
+                    get: { ambient.focusOnVoice },
+                    set: { controller.setFocusOnVoice($0) }
+                ))
+            }
+        }
+    }
+}
+
+private struct EqualizerSection: View {
+    @EnvironmentObject var controller: HeadphoneController
+    @State private var editing: EqualizerBands?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Equalizer").font(.subheadline.weight(.semibold))
+                Spacer()
+                Picker("Preset", selection: Binding(
+                    get: { controller.state.equalizer?.preset ?? .off },
+                    set: { controller.setEqualizerPreset($0) }
+                )) {
+                    ForEach(EqualizerPreset.allCases) { preset in
+                        Text(preset.title).tag(preset)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 140)
+            }
+            .disabled(controller.state.equalizer == nil)
+
+            if let eq = controller.state.equalizer {
+                let bands = editing ?? eq.bands
+                HStack(alignment: .bottom, spacing: 6) {
+                    BandSlider(label: "Clear\nBass", value: bands.clearBass) { value, done in
+                        var b = bands; b.clearBass = value; update(b, done: done)
+                    }
+                    Divider().frame(height: 120)
+                    ForEach(0..<5, id: \.self) { i in
+                        BandSlider(label: EqualizerBands.bandLabels[i], value: bands.bands[safe: i] ?? 0) { value, done in
+                            var b = bands
+                            if b.bands.indices.contains(i) { b.bands[i] = value }
+                            update(b, done: done)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+
+                HStack {
+                    Spacer()
+                    Button("Reset to Flat") { controller.setEqualizerBands(.flat) }
+                        .controlSize(.small)
+                }
+            }
+        }
+    }
+
+    private func update(_ bands: EqualizerBands, done: Bool) {
+        if done {
+            editing = nil
+            controller.setEqualizerBands(bands)
+        } else {
+            editing = bands
+        }
+    }
+}
+
+/// A vertical -10...+10 slider.
+private struct BandSlider: View {
+    let label: String
+    let value: Int
+    let onChange: (Int, Bool) -> Void
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text(value > 0 ? "+\(value)" : "\(value)")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+            Slider(
+                value: Binding(get: { Double(value) }, set: { onChange(Int($0.rounded()), false) }),
+                in: -10...10,
+                step: 1,
+                onEditingChanged: { editing in
+                    if !editing { onChange(value, true) }
+                }
+            )
+            .rotationEffect(.degrees(-90))
+            .frame(width: 100, height: 22)
+            .frame(width: 32, height: 100)
+            Text(label)
+                .font(.caption2)
+                .multilineTextAlignment(.center)
+                .frame(height: 26)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct FooterView: View {
+    @EnvironmentObject var controller: HeadphoneController
+
+    var body: some View {
+        HStack {
+            if #available(macOS 14.0, *) {
+                SettingsLink { Text("Settings…") }
+            } else {
+                Button("Settings…") {
+                    NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                }
+            }
+            Spacer()
+            if controller.connection == .connected {
+                Button { controller.refresh() } label: { Image(systemName: "arrow.clockwise") }
+                    .help("Refresh")
+            }
+            Button("Quit") { NSApp.terminate(nil) }
+        }
+        .buttonStyle(.borderless)
+        .onAppear { NSApp.activate(ignoringOtherApps: true) }
+    }
+}
+
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+#endif

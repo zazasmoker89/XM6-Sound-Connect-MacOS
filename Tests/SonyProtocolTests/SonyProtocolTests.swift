@@ -58,17 +58,17 @@ final class FrameTests: XCTestCase {
 
 final class CommandTests: XCTestCase {
     func testAmbientSoundBasic() {
-        let cmd = Command.setAmbientSound(AmbientSoundControl(mode: .ambientSound, focusOnVoice: true, level: 15), extended: false)
+        let cmd = Command.setAmbientSound(AmbientSoundControl(mode: .ambientSound, focusOnVoice: true, level: 15), inquiry: 0x15)
         XCTAssertEqual(cmd.payload, [0x68, 0x15, 0x01, 0x01, 0x01, 0x01, 0x0f])
     }
 
     func testNoiseCancellingExtended() {
-        let cmd = Command.setAmbientSound(AmbientSoundControl(mode: .noiseCancelling, focusOnVoice: false, level: 20), extended: true)
+        let cmd = Command.setAmbientSound(AmbientSoundControl(mode: .noiseCancelling, focusOnVoice: false, level: 20), inquiry: 0x17, length: 8)
         XCTAssertEqual(cmd.payload, [0x68, 0x17, 0x01, 0x01, 0x00, 0x02, 0x00, 0x14])
     }
 
     func testAmbientOff() {
-        let cmd = Command.setAmbientSound(AmbientSoundControl(mode: .off, focusOnVoice: false, level: 10), extended: false)
+        let cmd = Command.setAmbientSound(AmbientSoundControl(mode: .off, focusOnVoice: false, level: 10), inquiry: 0x15)
         XCTAssertEqual(cmd.payload, [0x68, 0x15, 0x01, 0x00, 0x00, 0x00, 0x0a])
     }
 
@@ -122,14 +122,14 @@ final class DecoderTests: XCTestCase {
 
     func testAmbientBasic() {
         XCTAssertEqual(Decoder.decode(type: .command1, payload: [0x69, 0x15, 0x01, 0x01, 0x01, 0x00, 0x0c]),
-                       .ambientSound(AmbientSoundControl(mode: .ambientSound, focusOnVoice: false, level: 12), extended: false))
+                       .ambientSound(AmbientSoundControl(mode: .ambientSound, focusOnVoice: false, level: 12), inquiry: 0x15, length: 7))
         XCTAssertEqual(Decoder.decode(type: .command1, payload: [0x67, 0x15, 0x01, 0x01, 0x00, 0x00, 0x14]),
-                       .ambientSound(AmbientSoundControl(mode: .noiseCancelling, focusOnVoice: false, level: 20), extended: false))
+                       .ambientSound(AmbientSoundControl(mode: .noiseCancelling, focusOnVoice: false, level: 20), inquiry: 0x15, length: 7))
     }
 
     func testAmbientExtended() {
         XCTAssertEqual(Decoder.decode(type: .command1, payload: [0x67, 0x17, 0x01, 0x00, 0x00, 0x02, 0x01, 0x05]),
-                       .ambientSound(AmbientSoundControl(mode: .off, focusOnVoice: true, level: 5), extended: true))
+                       .ambientSound(AmbientSoundControl(mode: .off, focusOnVoice: true, level: 5), inquiry: 0x17, length: 8))
     }
 
     func testEqualizerFiveBand() {
@@ -156,11 +156,31 @@ final class DecoderTests: XCTestCase {
     func testSystemSettings() {
         XCTAssertEqual(Decoder.decode(type: .command1, payload: [0xf7, 0x0c, 0x00, 0x01]), .speakToChatEnabled(true))
         XCTAssertEqual(Decoder.decode(type: .command1, payload: [0xf9, 0x01, 0x01]), .pauseWhenTakenOff(false))
-        XCTAssertEqual(Decoder.decode(type: .command1, payload: [0x27, 0x01, 0x00]), .pauseWhenTakenOff(true))
         XCTAssertEqual(Decoder.decode(type: .command1, payload: [0xfb, 0x0c, 0x02, 0x03]),
                        .speakToChatConfig(SpeakToChatConfig(sensitivity: .low, timeout: .off)))
-        XCTAssertEqual(Decoder.decode(type: .command1, payload: [0x27, 0x05, 0x10, 0x00]), .automaticPowerOff(.whenTakenOff))
+        XCTAssertEqual(Decoder.decode(type: .command1, payload: [0x27, 0x05, 0x10, 0x00]), .automaticPowerOff(.whenTakenOff, inquiry: 0x05))
         XCTAssertEqual(Decoder.decode(type: .command2, payload: [0x47, 0x01, 0x01, 0x00]), .voiceGuidance(false))
+    }
+
+    func testSupportedFunctions() {
+        XCTAssertEqual(Decoder.decode(type: .command1, payload: [0x07, 0x00, 0x03, 0x50, 0x01, 0x6d, 0x01, 0xe6, 0x01]),
+                       .supportedFunctions(table: 1, [0x50, 0x6d, 0xe6]))
+        XCTAssertEqual(Decoder.decode(type: .command2, payload: [0x07, 0x00, 0x01, 0x42, 0x01]),
+                       .supportedFunctions(table: 2, [0x42]))
+    }
+
+    func testAmbientAuto() {
+        XCTAssertEqual(Decoder.decode(type: .command1, payload: [0x67, 0x19, 0x01, 0x01, 0x01, 0x01, 0x0a, 0x01, 0x02]),
+                       .ambientSound(AmbientSoundControl(mode: .ambientSound, focusOnVoice: true, level: 10,
+                                                         autoAmbient: true, autoAmbientSensitivity: 2),
+                                     inquiry: 0x19, length: 9))
+    }
+
+    func testSourceDevices() {
+        let address = Array("AA:BB:CC:DD:EE:FF".utf8)
+        let payload: [UInt8] = [0x37, 0x00, 0x01] + address + [0x01, 0x05] + Array("Phone".utf8) + [0x01]
+        XCTAssertEqual(Decoder.decode(type: .command2, payload: payload),
+                       .sourceDevices([SourceDevice(address: "AA:BB:CC:DD:EE:FF", name: "Phone", connectionID: 1)], playbackID: 1))
     }
 
     func testUnknownPayloadIsIgnored() {
@@ -187,15 +207,15 @@ final class SessionTests: XCTestCase {
         session.receive(Frame(type: .command1, sequence: 0, payload: [0x01, 0x00, 0x03, 0, 0, 0, 0, 0]).encoded())
 
         let all = frames(sent)
-        // We ACK the device's message (1 - 0 = 1), then start asking for settings
-        // using the sequence number from its ACK.
+        // We ACK the device's message (1 - 0 = 1), then ask which functions it
+        // supports, using the sequence number from its ACK.
         XCTAssertEqual(all[1], Frame(type: .ack, sequence: 1, payload: []))
-        XCTAssertEqual(all[2], Frame(type: .command1, sequence: 1, payload: [0x04, 0x02]))
+        XCTAssertEqual(all[2], Frame(type: .command1, sequence: 1, payload: [0x06, 0x00]))
         XCTAssertEqual(all.count, 3, "next command must wait for an ACK")
         XCTAssertEqual(session.state.protocolVersion, 2)
 
         session.receive(Frame(type: .ack, sequence: 0, payload: []).encoded())
-        XCTAssertEqual(frames(sent).last, Frame(type: .command1, sequence: 0, payload: [0x12, 0x02]))
+        XCTAssertEqual(frames(sent).last, Frame(type: .command2, sequence: 0, payload: [0x06, 0x00]))
     }
 
     func testNotificationsUpdateState() {
@@ -204,8 +224,42 @@ final class SessionTests: XCTestCase {
         session.onUpdate = { updates.append($0) }
         session.receive(Frame(type: .command1, sequence: 1, payload: [0x69, 0x17, 0x01, 0x01, 0x01, 0x02, 0x00, 0x08]).encoded())
         XCTAssertEqual(session.state.ambientSound, AmbientSoundControl(mode: .ambientSound, focusOnVoice: false, level: 8))
-        XCTAssertTrue(session.usesExtendedAmbientSound)
         XCTAssertEqual(updates.count, 1)
+    }
+
+    func testEqualizerPresetWithoutBandsStillShowsEqualizer() {
+        let session = Session { _ in }
+        session.receive(Frame(type: .command1, sequence: 0, payload: [0x57, 0x00, 0x30, 0x00]).encoded())
+        XCTAssertEqual(session.state.equalizer?.preset, .heavy)
+        XCTAssertEqual(session.state.equalizer?.layout, .tenBand)
+    }
+
+    func testV1Session() {
+        var sent: [[UInt8]] = []
+        let session = Session { sent.append($0) }
+        session.start()
+        session.receive(Frame(type: .ack, sequence: 1, payload: []).encoded())
+        session.receive(Frame(type: .command1, sequence: 0, payload: [0x01, 0x00, 0x01, 0x00]).encoded())
+        XCTAssertEqual(session.state.protocolVersion, 1)
+        XCTAssertEqual(frames(sent).last?.payload, [0x04, 0x02], "v1 goes straight to the settings")
+
+        // XM4-style NC reply: on, dual, NC, voice off, level 0
+        session.receive(Frame(type: .command1, sequence: 1, payload: [0x67, 0x02, 0x01, 0x02, 0x02, 0x01, 0x00, 0x00]).encoded())
+        XCTAssertEqual(session.state.ambientSound?.mode, .noiseCancelling)
+        session.receive(Frame(type: .command1, sequence: 0, payload: [0x57, 0x01, 0x10, 0x06, 10, 12, 10, 10, 10, 8]).encoded())
+        XCTAssertEqual(session.state.equalizer, Equalizer(preset: .bright, layout: .fiveBandClearBass, clearBass: 0, bands: [2, 0, 0, 0, -2]))
+        session.receive(Frame(type: .command1, sequence: 1, payload: [0x13, 0x00, 0x32, 0x00]).encoded())
+        XCTAssertEqual(session.state.battery, Battery(level: 50, charging: false))
+    }
+
+    func testV1Commands() {
+        XCTAssertEqual(V1.setAmbientSound(AmbientSoundControl(mode: .ambientSound, focusOnVoice: true, level: 7)).payload,
+                       [0x68, 0x02, 0x11, 0x00, 0x00, 0x01, 0x01, 0x07])
+        XCTAssertEqual(V1.setAmbientSound(AmbientSoundControl(mode: .noiseCancelling, focusOnVoice: false, level: 7)).payload,
+                       [0x68, 0x02, 0x11, 0x00, 0x01, 0x01, 0x00, 0x00])
+        XCTAssertEqual(V1.setSpeakToChat(true).payload, [0xf8, 0x05, 0x01, 0x01], "v1 booleans are not inverted")
+        let eq = Equalizer(preset: .custom, layout: .fiveBandClearBass, clearBass: 1, bands: [0, 0, 0, 0, -10])
+        XCTAssertEqual(V1.setEqualizerBands(eq).payload, [0x58, 0x01, 0xff, 0x06, 11, 10, 10, 10, 10, 0])
     }
 
     func testRetriesWithoutAck() {

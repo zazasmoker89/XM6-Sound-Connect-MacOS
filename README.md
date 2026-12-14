@@ -1,28 +1,46 @@
 # XM6 Connect for macOS
 
-An unofficial menu bar app for controlling **Sony WH-1000XM6** headphones from a Mac, because Sony's Sound Connect app only exists for iOS and Android.
+An unofficial menu bar app for controlling **Sony WH-1000XM6** (and other Sony 1000X / LinkBuds) headphones from a Mac, because Sony's Sound Connect app only exists for iOS and Android.
 
 > Not affiliated with or endorsed by Sony. Sony, WH-1000XM6 and Sound Connect are trademarks of Sony Group Corporation.
+
+## Supported headphones
+
+Built for the WH-1000XM6, but it speaks both versions of Sony's protocol, so other models work too:
+
+- **Protocol v2:** WH-1000XM6, WH-1000XM5, WF-1000XM5, WF-1000XM4, LinkBuds and similar. The app asks the headphones which functions they support and only shows those.
+- **Protocol v1:** WH-1000XM4, WH-1000XM3, WF-1000XM3. Basic settings: noise control, EQ, Speak-to-Chat, pause when taken off, auto power off, touch panel, DSEE and voice guidance.
+
+Only the WH-1000XM6 has been tried on real hardware. Reports from other models are welcome.
 
 ## Features
 
 From the menu bar:
 
-- Battery level (also shown next to the menu bar icon) and the audio codec in use
-- Noise Cancelling / Ambient Sound / Off
-- Ambient sound level (1–20) and Focus on Voice
+- Battery level and the audio codec in use. Sound pressure (dB) on models that measure it.
+- Noise Cancelling / Ambient Sound / Off, ambient level (1–20), Focus on Voice, and Auto Ambient Sound
+- Listening mode: Standard, Background Music (with room size) and Cinema
 - Equalizer: the XM6's 10-band EQ (31 Hz–16 kHz, ±6) and its presets (Heavy, Clear, Hard, Soft, Custom, User 1–5). Older models get Clear Bass plus 5 bands.
+- Now playing, play/pause/next/previous and headphone volume
 
 In Settings (⌘,):
 
+- DSEE Extreme and Bluetooth connection priority (sound quality or stable connection)
+- NC/AMB button function, touch panel on/off, capture voice during calls
+- Multipoint on/off, the list of paired phones and computers (connect, disconnect, choose which one plays) and pairing a new device
 - Speak-to-Chat on/off, sensitivity and timeout
-- Pause when the headphones are taken off
-- Voice guidance on/off
-- Automatic power off
-- Turn the headphones off
+- Pause when taken off, voice guidance and its volume, automatic power off, turn off
 - Firmware version and a protocol log, useful for debugging
 
-The app connects on its own whenever the headphones connect to the Mac. Changes you make with the buttons on the headphones show up live. Other Sony headphones that use the same protocol (WH-1000XM5, WF-1000XM5, LinkBuds…) may also work.
+The app connects on its own whenever the headphones connect to the Mac. Changes you make with the buttons on the headphones show up live.
+
+### What Sound Connect has and this app doesn't
+
+- Firmware updates (Sony sends them through its own servers and app)
+- Adaptive Sound Control based on your location and activity (needs the phone's GPS and motion data)
+- 360 Reality Audio setup and ear photo analysis
+- Find Your Equalizer, Quick Access (Spotify Tap/Endel), choosing the voice assistant
+- The safe listening history (only the current sound pressure is shown)
 
 ## Requirements
 
@@ -68,13 +86,11 @@ The code is split into two parts:
 | `Sources/SonyProtocol` | Platform-independent protocol code: framing, commands, response decoding and the ACK/sequence state machine. Covered by `swift test`. |
 | `Sources/XM6Connect` | The macOS app: IOBluetooth RFCOMM transport, `HeadphoneController`, and the SwiftUI menu bar and settings UI. |
 
-The protocol knowledge comes from community reverse-engineering, especially the Sony headphones support in [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) and the XM6 notes in [mos9527/SonyHeadphonesClient](https://github.com/mos9527/SonyHeadphonesClient). This is an independent Swift implementation.
+The protocol knowledge comes from community reverse-engineering, especially the Sony headphones support in [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) and the XM6 notes in [mos9527/SonyHeadphonesClient](https://github.com/mos9527/SonyHeadphonesClient). This is an independent Swift implementation. Older models use protocol v1 (service UUID `96CC203E-5068-46AD-B32D-E316F5E069BA`), which has the same framing but different command codes.
 
 ## Status and known gaps
 
-This is an early version. It has been tested on a real WH-1000XM6 and works.
-
-- **Not yet supported:** Adaptive NC / auto NC, multipoint, DSEE Extreme, listening-mode presets, touch control customization and spatial sound.
+This is an early version. The basics work on a real WH-1000XM6. The equalizer, listening modes, playback controls and multipoint list are newer and not yet confirmed on hardware.
 
 If something doesn't work, open **Settings › Log**, copy the log, and open an issue with it. The raw bytes are usually enough to fix the command.
 

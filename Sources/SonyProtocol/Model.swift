@@ -22,11 +22,17 @@ public struct AmbientSoundControl: Equatable, Sendable {
     public var focusOnVoice: Bool
     /// Ambient sound level, 1...20.
     public var level: Int
+    /// "Auto Ambient Sound" (adapts the level to your surroundings); nil if the model lacks it.
+    public var autoAmbient: Bool?
+    /// Raw sensitivity for auto ambient (0 standard, 1 high, 2 low); sent back unchanged.
+    public var autoAmbientSensitivity: UInt8
 
-    public init(mode: NoiseMode, focusOnVoice: Bool, level: Int) {
+    public init(mode: NoiseMode, focusOnVoice: Bool, level: Int, autoAmbient: Bool? = nil, autoAmbientSensitivity: UInt8 = 0) {
         self.mode = mode
         self.focusOnVoice = focusOnVoice
         self.level = level
+        self.autoAmbient = autoAmbient
+        self.autoAmbientSensitivity = autoAmbientSensitivity
     }
 
     public static let levelRange = 1...20
@@ -213,7 +219,7 @@ public struct SpeakToChatConfig: Equatable, Sendable {
 }
 
 public enum AutomaticPowerOff: CaseIterable, Sendable, Identifiable {
-    case off, after5Minutes, after30Minutes, after1Hour, after3Hours, whenTakenOff
+    case off, after5Minutes, after15Minutes, after30Minutes, after1Hour, after3Hours, whenTakenOff
 
     public var id: Self { self }
 
@@ -221,6 +227,7 @@ public enum AutomaticPowerOff: CaseIterable, Sendable, Identifiable {
         switch self {
         case .off: return (0x11, 0x00)
         case .after5Minutes: return (0x00, 0x00)
+        case .after15Minutes: return (0x04, 0x04)
         case .after30Minutes: return (0x01, 0x01)
         case .after1Hour: return (0x02, 0x02)
         case .after3Hours: return (0x03, 0x03)
@@ -228,8 +235,9 @@ public enum AutomaticPowerOff: CaseIterable, Sendable, Identifiable {
         }
     }
 
-    init?(code a: UInt8, _ b: UInt8) {
-        guard let match = AutomaticPowerOff.allCases.first(where: { $0.code == (a, b) }) else { return nil }
+    /// Only the first byte (the current setting) matters; the second is the last timed choice.
+    init?(code: UInt8) {
+        guard let match = AutomaticPowerOff.allCases.first(where: { $0.code.0 == code }) else { return nil }
         self = match
     }
 
@@ -237,6 +245,7 @@ public enum AutomaticPowerOff: CaseIterable, Sendable, Identifiable {
         switch self {
         case .off: return "Never"
         case .after5Minutes: return "After 5 minutes"
+        case .after15Minutes: return "After 15 minutes"
         case .after30Minutes: return "After 30 minutes"
         case .after1Hour: return "After 1 hour"
         case .after3Hours: return "After 3 hours"
@@ -245,19 +254,153 @@ public enum AutomaticPowerOff: CaseIterable, Sendable, Identifiable {
     }
 }
 
-/// Everything the headphones can tell us. Fields are nil until reported.
+public enum ListeningMode: String, CaseIterable, Sendable, Identifiable {
+    case standard, backgroundMusic, cinema
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .standard: return "Standard"
+        case .backgroundMusic: return "Background Music"
+        case .cinema: return "Cinema"
+        }
+    }
+}
+
+public enum RoomSize: UInt8, CaseIterable, Sendable, Identifiable {
+    case small = 0x00, medium = 0x01, large = 0x02
+    public var id: UInt8 { rawValue }
+    public var title: String {
+        switch self {
+        case .small: return "My Room"
+        case .medium: return "Living Room"
+        case .large: return "Café"
+        }
+    }
+}
+
+public enum ConnectionPriority: UInt8, CaseIterable, Sendable, Identifiable {
+    case soundQuality = 0x00, stableConnection = 0x01
+    public var id: UInt8 { rawValue }
+    public var title: String {
+        self == .soundQuality ? "Prioritize Sound Quality" : "Prioritize Stable Connection"
+    }
+}
+
+/// What the custom (NC/AMB) button cycles through.
+public enum NoiseButtonFunction: UInt8, CaseIterable, Sendable, Identifiable {
+    case ncAmbientOff = 0x01, ncAmbient = 0x02, ncOff = 0x03, ambientOff = 0x04
+    public var id: UInt8 { rawValue }
+    public var title: String {
+        switch self {
+        case .ncAmbientOff: return "Noise Cancelling → Ambient → Off"
+        case .ncAmbient: return "Noise Cancelling ↔ Ambient"
+        case .ncOff: return "Noise Cancelling ↔ Off"
+        case .ambientOff: return "Ambient ↔ Off"
+        }
+    }
+}
+
+public enum PlaybackCommand: UInt8, Sendable {
+    case pause = 0x01, next = 0x02, previous = 0x03, play = 0x07
+}
+
+public struct NowPlaying: Equatable, Sendable {
+    public var title: String
+    public var album: String
+    public var artist: String
+}
+
+/// A phone or computer paired with the headphones (multipoint).
+public struct SourceDevice: Equatable, Sendable, Identifiable {
+    /// "XX:XX:XX:XX:XX:XX"
+    public var address: String
+    public var name: String
+    /// Non-zero while connected; equals the playback id for the device playing audio.
+    public var connectionID: UInt8
+    public var id: String { address }
+    public var isConnected: Bool { connectionID != 0 }
+}
+
+/// Feature codes from the headphones' "supported functions" lists.
+public enum Feature {
+    // Table 1 (main channel)
+    static let codecIndicator: UInt8 = 0x12
+    static let autoPowerOff: UInt8 = 0x24
+    static let autoPowerOffWithWearing: UInt8 = 0x25
+    static let presetEq: UInt8 = 0x50
+    static let presetEqWithError: UInt8 = 0x57
+    static let ncDual: UInt8 = 0x6b
+    static let ncDualAutoAmbient: UInt8 = 0x6d
+    static let ambientOnly: UInt8 = 0x67
+    static let noiseButton: UInt8 = 0x69
+    static let playbackControls: ClosedRange<UInt8> = 0xa1...0xa4
+    static let generalSetting1: UInt8 = 0xd1
+    static let generalSetting2: UInt8 = 0xd2
+    static let generalSetting3: UInt8 = 0xd3
+    static let connectionMode: UInt8 = 0xe1
+    static let dsee: UInt8 = 0xe2
+    static let listeningMode: UInt8 = 0xe6
+    static let pauseWhenTakenOff: UInt8 = 0xf1
+    static let speakToChat: UInt8 = 0xfc
+    // Table 2 (secondary channel)
+    static let pairingClassic: UInt8 = 0x30
+    static let pairingWithClass: ClosedRange<UInt8> = 0x32...0x33
+    static let voiceGuidance: ClosedRange<UInt8> = 0x40...0x45
+    static let voiceGuidanceVolume: UInt8 = 0x42
+    static let safeListening: ClosedRange<UInt8> = 0x50...0x53
+}
+
+/// Everything the headphones can tell us. Fields are nil until reported,
+/// and stay nil for features the model doesn't have.
 public struct HeadphoneState: Equatable, Sendable {
     public var protocolVersion: Int?
+    /// Feature codes the model reported (empty = not reported, assume the basics).
+    public var features1: Set<UInt8> = []
+    public var features2: Set<UInt8> = []
+
     public var firmwareVersion: String?
     public var battery: Battery?
     public var codec: AudioCodec?
     public var ambientSound: AmbientSoundControl?
+    public var noiseButton: NoiseButtonFunction?
     public var equalizer: Equalizer?
+    /// False while the EQ is locked (e.g. during a call or in a listening mode).
+    public var equalizerAvailable: Bool?
     public var speakToChatEnabled: Bool?
     public var speakToChatConfig: SpeakToChatConfig?
     public var pauseWhenTakenOff: Bool?
     public var automaticPowerOff: AutomaticPowerOff?
     public var voiceGuidance: Bool?
+    /// -2...+2
+    public var voiceGuidanceVolume: Int?
+
+    public var backgroundMusic: Bool?
+    public var roomSize: RoomSize?
+    public var cinema: Bool?
+    public var dseeExtreme: Bool?
+    public var connectionPriority: ConnectionPriority?
+
+    public var captureVoiceDuringCall: Bool?
+    public var multipoint: Bool?
+    public var touchPanel: Bool?
+
+    /// 0...30
+    public var volume: Int?
+    public var isPlaying: Bool?
+    public var nowPlaying: NowPlaying?
+    /// Sound pressure reaching your ears, in dB.
+    public var soundPressure: Int?
+
+    public var sourceDevices: [SourceDevice]?
+    public var playbackDeviceID: UInt8?
+    public var pairingMode: Bool?
+
+    public var listeningMode: ListeningMode? {
+        guard backgroundMusic != nil || cinema != nil else { return nil }
+        if backgroundMusic == true { return .backgroundMusic }
+        if cinema == true { return .cinema }
+        return .standard
+    }
 
     public init() {}
 }

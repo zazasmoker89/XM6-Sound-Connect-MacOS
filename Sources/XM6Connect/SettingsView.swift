@@ -12,7 +12,7 @@ struct SettingsView: View {
             LogTab()
                 .tabItem { Label("Log", systemImage: "text.alignleft") }
         }
-        .frame(width: 480, height: 420)
+        .frame(width: 480, height: 560)
     }
 }
 
@@ -38,6 +38,63 @@ private struct HeadphoneSettingsTab: View {
 
             let state = controller.state
             let connected = controller.connection == .connected
+
+            Section("Sound") {
+                OptionalToggle("DSEE Extreme (upscaling)", state.dseeExtreme) { v in controller.apply { $0.setDSEE(v) } }
+                if let priority = state.connectionPriority {
+                    Picker("Bluetooth connection", selection: Binding(
+                        get: { priority },
+                        set: { p in controller.apply { $0.setConnectionPriority(p) } }
+                    )) {
+                        ForEach(ConnectionPriority.allCases) { Text($0.title).tag($0) }
+                    }
+                }
+            }
+            .disabled(!connected)
+
+            Section("Controls") {
+                if let button = state.noiseButton {
+                    Picker("NC/AMB button", selection: Binding(
+                        get: { button },
+                        set: { f in controller.apply { $0.setNoiseButton(f) } }
+                    )) {
+                        ForEach(NoiseButtonFunction.allCases) { Text($0.title).tag($0) }
+                    }
+                }
+                OptionalToggle("Touch sensor control panel", state.touchPanel) { v in controller.apply { $0.setTouchPanel(v) } }
+                OptionalToggle("Capture voice during a phone call", state.captureVoiceDuringCall) { v in
+                    controller.apply { $0.setCaptureVoiceDuringCall(v) }
+                }
+            }
+            .disabled(!connected)
+
+            Section("Devices") {
+                OptionalToggle("Connect to 2 devices simultaneously", state.multipoint) { v in controller.apply { $0.setMultipoint(v) } }
+                ForEach(state.sourceDevices ?? []) { device in
+                    HStack {
+                        Image(systemName: device.isConnected ? "link" : "link.badge.plus")
+                            .foregroundStyle(device.isConnected ? Color.accentColor : .secondary)
+                        Text(device.name)
+                        if device.isConnected, device.connectionID == state.playbackDeviceID {
+                            Text("Playing").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if device.isConnected, device.connectionID != state.playbackDeviceID {
+                            Button("Play Here") { controller.apply { $0.switchPlayback(to: device) } }
+                        }
+                        Button(device.isConnected ? "Disconnect" : "Connect") {
+                            controller.apply { $0.setSourceConnected(device, connect: !device.isConnected) }
+                        }
+                    }
+                }
+                if state.pairingMode != nil {
+                    Button(state.pairingMode == true ? "Pairing mode is on…" : "Pair a New Device") {
+                        controller.apply { $0.startPairing() }
+                    }
+                    .disabled(state.pairingMode == true)
+                }
+            }
+            .disabled(!connected)
 
             Section("Speak-to-Chat") {
                 Toggle("Speak-to-Chat", isOn: Binding(
@@ -76,6 +133,13 @@ private struct HeadphoneSettingsTab: View {
                 ))
                 .disabled(state.voiceGuidance == nil)
 
+                if let volume = state.voiceGuidanceVolume {
+                    Stepper("Voice guidance volume: \(volume)", value: Binding(
+                        get: { volume },
+                        set: { v in controller.apply { $0.setVoiceGuidanceVolume(v) } }
+                    ), in: -2...2)
+                }
+
                 Picker("Automatic power off", selection: Binding(
                     get: { state.automaticPowerOff ?? .off },
                     set: { controller.setAutomaticPowerOff($0) }
@@ -92,6 +156,25 @@ private struct HeadphoneSettingsTab: View {
             .disabled(!connected)
         }
         .formStyle(.grouped)
+    }
+}
+
+/// A toggle that is only shown when the headphones reported the setting.
+private struct OptionalToggle: View {
+    let title: String
+    let value: Bool?
+    let set: (Bool) -> Void
+
+    init(_ title: String, _ value: Bool?, set: @escaping (Bool) -> Void) {
+        self.title = title
+        self.value = value
+        self.set = set
+    }
+
+    var body: some View {
+        if let value {
+            Toggle(title, isOn: Binding(get: { value }, set: set))
+        }
     }
 }
 

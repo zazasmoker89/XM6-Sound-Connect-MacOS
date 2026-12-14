@@ -28,7 +28,7 @@ final class HeadphoneController: ObservableObject {
     @Published private(set) var log: [String] = []
 
     var deviceName: String {
-        pairedDevices.first { $0.id == selectedDeviceID }?.name ?? "WH-1000XM6"
+        pairedDevices.first { $0.id == selectedDeviceID }?.name ?? "Sony headphones"
     }
 
     private var transport: BluetoothTransport?
@@ -144,9 +144,9 @@ final class HeadphoneController: ObservableObject {
         tickTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.session?.tick() }
         }
-        // Battery level is pushed by the headphones, but poll occasionally too.
-        batteryTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.session?.enqueue(.battery) }
+        // Battery etc. are pushed by the headphones, but poll occasionally too.
+        batteryTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.session?.refreshLive() }
         }
 
         transport.open()
@@ -218,9 +218,10 @@ final class HeadphoneController: ObservableObject {
     func setPauseWhenTakenOff(_ enabled: Bool) { apply { $0.setPauseWhenTakenOff(enabled) } }
     func setAutomaticPowerOff(_ value: AutomaticPowerOff) { apply { $0.setAutomaticPowerOff(value) } }
     func setVoiceGuidance(_ enabled: Bool) { apply { $0.setVoiceGuidance(enabled) } }
-    func powerOff() { apply { $0.enqueue(.powerOff) } }
+    func powerOff() { apply { $0.powerOff() } }
 
-    private func apply(_ change: (Session) -> Void) {
+    /// Runs any session setter and publishes the new state.
+    func apply(_ change: (Session) -> Void) {
         guard let session else { return }
         change(session)
         state = session.state

@@ -13,15 +13,23 @@ struct MenuContentView: View {
             case .connected:
                 Divider()
                 NoiseControlSection()
+                if controller.state.listeningMode != nil {
+                    Divider()
+                    ListeningModeSection()
+                }
                 Divider()
                 EqualizerSection()
+                if controller.state.isPlaying != nil || controller.state.volume != nil {
+                    Divider()
+                    PlaybackSection()
+                }
             case .connecting:
                 HStack {
                     ProgressView().controlSize(.small)
                     Text("Connecting…").foregroundStyle(.secondary)
                 }
             case .noDevice:
-                Text("No paired Sony headphones found. Pair your WH-1000XM6 in System Settings › Bluetooth first.")
+                Text("No paired Sony headphones found. Pair them in System Settings › Bluetooth first.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             case .disconnected:
@@ -56,6 +64,9 @@ private struct HeaderView: View {
                 HStack(spacing: 8) {
                     if let battery = controller.state.battery {
                         Label("\(battery.level)%", systemImage: batterySymbol(battery))
+                    }
+                    if let db = controller.state.soundPressure {
+                        Label("\(db) dB", systemImage: "ear")
                     }
                     if let codec = controller.state.codec {
                         Text(codec.title)
@@ -128,6 +139,12 @@ private struct NoiseControlSection: View {
                     get: { ambient.focusOnVoice },
                     set: { controller.setFocusOnVoice($0) }
                 ))
+                if let auto = ambient.autoAmbient {
+                    Toggle("Auto Ambient Sound", isOn: Binding(
+                        get: { auto },
+                        set: { on in var v = ambient; v.autoAmbient = on; controller.apply { $0.setAmbientSound(v) } }
+                    ))
+                }
             }
         }
     }
@@ -156,6 +173,17 @@ private struct EqualizerSection: View {
                 .frame(width: 140)
             }
             .disabled(current == nil)
+
+            if controller.state.equalizerAvailable == false {
+                Text("The equalizer is unavailable right now (e.g. while DSEE or a listening mode is active).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if current == nil {
+                Text("The headphones haven't reported their equalizer yet.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             if let current {
                 let eq = editing ?? current
@@ -205,6 +233,83 @@ private struct EqualizerSection: View {
             controller.setEqualizerBands(eq)
         } else {
             editing = eq
+        }
+    }
+}
+
+private struct ListeningModeSection: View {
+    @EnvironmentObject var controller: HeadphoneController
+
+    var body: some View {
+        let mode = controller.state.listeningMode ?? .standard
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Listening Mode").font(.subheadline.weight(.semibold))
+            Picker("Listening Mode", selection: Binding(
+                get: { mode },
+                set: { m in controller.apply { $0.setListeningMode(m) } }
+            )) {
+                ForEach(ListeningMode.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            if mode == .backgroundMusic, let room = controller.state.roomSize {
+                Picker("Room", selection: Binding(
+                    get: { room },
+                    set: { r in controller.apply { $0.setRoomSize(r) } }
+                )) {
+                    ForEach(RoomSize.allCases) { Text($0.title).tag($0) }
+                }
+            }
+        }
+    }
+}
+
+private struct PlaybackSection: View {
+    @EnvironmentObject var controller: HeadphoneController
+    @State private var draggingVolume: Double?
+
+    var body: some View {
+        let state = controller.state
+        VStack(alignment: .leading, spacing: 8) {
+            if let song = state.nowPlaying, !song.title.isEmpty {
+                Text(song.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text([song.artist, song.album].filter { !$0.isEmpty }.joined(separator: " — "))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            if let playing = state.isPlaying {
+                HStack(spacing: 20) {
+                    Spacer()
+                    Button { controller.apply { $0.playback(.previous) } } label: { Image(systemName: "backward.fill") }
+                        .accessibilityLabel("Previous")
+                    Button { controller.apply { $0.playback(playing ? .pause : .play) } } label: {
+                        Image(systemName: playing ? "pause.fill" : "play.fill")
+                    }
+                    .accessibilityLabel(playing ? "Pause" : "Play")
+                    Button { controller.apply { $0.playback(.next) } } label: { Image(systemName: "forward.fill") }
+                        .accessibilityLabel("Next")
+                    Spacer()
+                }
+                .buttonStyle(.borderless)
+                .font(.title3)
+            }
+            if let volume = state.volume {
+                HStack {
+                    Image(systemName: "speaker.fill").foregroundStyle(.secondary)
+                    Slider(
+                        value: Binding(get: { draggingVolume ?? Double(volume) }, set: { draggingVolume = $0 }),
+                        in: 0...30,
+                        step: 1,
+                        onEditingChanged: { editing in
+                            if !editing, let v = draggingVolume {
+                                controller.apply { $0.setVolume(Int(v)) }
+                                draggingVolume = nil
+                            }
+                        }
+                    )
+                    .accessibilityLabel("Headphone volume")
+                    Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
+                }
+            }
         }
     }
 }

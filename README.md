@@ -72,11 +72,8 @@ The protocol knowledge comes from community reverse-engineering, especially the 
 
 ## Status and known gaps
 
-This is an early version. It hasn't been tested against real WH-1000XM6 hardware yet.
+This is an early version. It has been tested on a real WH-1000XM6 and works.
 
-The commands are the ones documented for the WH-1000XM5, which uses the same "v2" protocol. Some XM6 features may use different codes:
-
-- **Noise control:** the app asks for both known noise-control formats and uses whichever one the headphones answer.
 - **Not yet supported:** Adaptive NC / auto NC, multipoint, DSEE Extreme, listening-mode presets, touch control customization and spatial sound.
 
 If something doesn't work, open **Settings › Log**, copy the log, and open an issue with it. The raw bytes are usually enough to fix the command.

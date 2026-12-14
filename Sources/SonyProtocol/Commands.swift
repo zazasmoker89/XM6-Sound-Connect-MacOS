@@ -259,7 +259,7 @@ extension Command {
         Command([Code.systemSet, Inquiry.pauseWhenTakenOff, flag(enabled)])
     }
 
-    public static func setAutomaticPowerOff(_ value: AutomaticPowerOff, inquiry: UInt8 = Inquiry.autoPowerOffWithWearing) -> Command {
+    public static func setAutomaticPowerOff(_ value: AutomaticPowerOff, inquiry: UInt8 = 0x05 /* Inquiry.autoPowerOffWithWearing */) -> Command {
         Command([Code.powerOptionSet, inquiry, value.code.0, value.code.1])
     }
 

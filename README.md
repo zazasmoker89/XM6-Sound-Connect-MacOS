@@ -1,6 +1,6 @@
 # XM6 Connect for macOS
 
-An unofficial menu bar app for controlling **Sony WH-1000XM6** (and other Sony 1000X / LinkBuds) headphones from a Mac, because Sony's Sound Connect app only exists for iOS and Android. A smaller [Windows version](#windows) is included too.
+An unofficial menu bar app for controlling **Sony WH-1000XM6** (and other Sony 1000X / LinkBuds) headphones from a Mac, because Sony's Sound Connect app only exists for iOS and Android.
 
 > Not affiliated with or endorsed by Sony. Sony, WH-1000XM6 and Sound Connect are trademarks of Sony Group Corporation.
 
@@ -65,20 +65,6 @@ The build is signed ad hoc, so if you copy it to another Mac, Gatekeeper will bl
 Every push also builds the app on GitHub Actions. The zipped app is attached to each run under **Artifacts**.
 
 To work on it in Xcode, open `Package.swift`.
-
-## Windows
-
-`windows/` has a Windows version: a tray app (C#, .NET 8, Windows 10 2004 or later) that covers the core features: battery, codec, noise control (mode, ambient level, Focus on Voice) and the equalizer, for both protocol versions. The other settings are macOS-only for now.
-
-Download `XM6Connect.exe` from the **XM6Connect-Windows** artifact of a GitHub Actions run. It needs no installer and no separate .NET install. Pair the headphones in **Settings › Bluetooth & devices** first. Windows SmartScreen will warn because the app isn't signed: choose **More info › Run anyway**.
-
-To build it yourself on Windows:
-
-```bash
-dotnet publish windows/XM6Connect -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
-```
-
-Run the protocol tests (any OS) with `dotnet test windows/Tests`.
 
 ## How it works
 

@@ -28,9 +28,15 @@ jobs:
           name: XM6Connect
           path: build/XM6Connect.zip
 
-      # Pushing a tag like v0.1.0 publishes the zip on the Releases page.
+      # Each new version in Info.plist gets a release on the default branch.
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" build/XM6Connect.zip --repo "$GITHUB_REPOSITORY" --title "XM6 Connect $GITHUB_REF_NAME" --generate-notes
+        run: |
+          tag="v$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$tag is already released; bump the version in Resources/Info.plist for a new one."
+          else
+            gh release create "$tag" build/XM6Connect.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "XM6 Connect $tag" --generate-notes
+          fi

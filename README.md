@@ -52,7 +52,7 @@ The app connects on its own whenever the headphones connect to the Mac. Changes 
 
 Get `XM6Connect.zip` from the [latest release](https://github.com/zazasmoker89/XM6-Sound-Connect-MacOS/releases/latest), unzip it and move **XM6 Connect** to Applications. The app is signed ad hoc, so the first time, right-click it, choose **Open** and confirm.
 
-To publish a new release, push a version tag (for example `git tag v0.2.0 && git push origin v0.2.0`); GitHub Actions builds the app and attaches it.
+To publish a new release, raise `CFBundleShortVersionString` in `Resources/Info.plist` and push; GitHub Actions builds the app and creates the release.
 
 ## Build and run
 

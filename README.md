@@ -48,6 +48,12 @@ The app connects on its own whenever the headphones connect to the Mac. Changes 
 - Xcode 15+ or the Xcode Command Line Tools (Swift 5.9+) to build
 - The headphones paired with the Mac in **System Settings › Bluetooth**
 
+## Download
+
+Get `XM6Connect.zip` from the [latest release](https://github.com/zazasmoker89/XM6-Sound-Connect-MacOS/releases/latest), unzip it and move **XM6 Connect** to Applications. The app is signed ad hoc, so the first time, right-click it, choose **Open** and confirm.
+
+To publish a new release, push a version tag (for example `git tag v0.2.0 && git push origin v0.2.0`); GitHub Actions builds the app and attaches it.
+
 ## Build and run
 
 ```bash

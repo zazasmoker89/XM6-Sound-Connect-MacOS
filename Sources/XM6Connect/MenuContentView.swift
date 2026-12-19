@@ -314,7 +314,7 @@ private struct PlaybackSection: View {
     }
 }
 
-/// A vertical slider for one EQ band.
+/// A vertical slider for one EQ band. Drawn by hand: a rotated `Slider` doesn't render in the menu bar window.
 private struct BandSlider: View {
     let label: String
     let value: Int
@@ -326,17 +326,37 @@ private struct BandSlider: View {
             Text(value > 0 ? "+\(value)" : "\(value)")
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
-            Slider(
-                value: Binding(get: { Double(value) }, set: { onChange(Int($0.rounded()), false) }),
-                in: Double(range.lowerBound)...Double(range.upperBound),
-                step: 1,
-                onEditingChanged: { editing in
-                    if !editing { onChange(value, true) }
+            GeometryReader { geo in
+                let height = geo.size.height
+                ZStack(alignment: .top) {
+                    Capsule().fill(.quaternary).frame(width: 4)
+                    Rectangle().fill(.tertiary).frame(width: 12, height: 1).offset(y: height / 2) // 0 dB
+                    Circle()
+                        .fill(Color.accentColor)
+                        .frame(width: 14, height: 14)
+                        .shadow(radius: 1)
+                        .offset(y: height * (1 - fraction) - 7)
                 }
-            )
-            .rotationEffect(.degrees(-90))
-            .frame(width: 100, height: 22)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { onChange(level(at: $0.location.y, height: height), false) }
+                        .onEnded { onChange(level(at: $0.location.y, height: height), true) }
+                )
+            }
             .frame(width: 26, height: 100)
+            .padding(.vertical, 7)
+            .accessibilityElement()
+            .accessibilityLabel(label.replacingOccurrences(of: "\n", with: " "))
+            .accessibilityValue("\(value)")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: onChange(min(value + 1, range.upperBound), true)
+                case .decrement: onChange(max(value - 1, range.lowerBound), true)
+                @unknown default: break
+                }
+            }
             Text(label)
                 .font(.caption2)
                 .lineLimit(2)
@@ -345,6 +365,14 @@ private struct BandSlider: View {
                 .frame(height: 26)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var span: Int { range.upperBound - range.lowerBound }
+    private var fraction: CGFloat { CGFloat(min(max(value, range.lowerBound), range.upperBound) - range.lowerBound) / CGFloat(span) }
+
+    private func level(at y: CGFloat, height: CGFloat) -> Int {
+        let fraction = 1 - min(max(y / height, 0), 1)
+        return range.lowerBound + Int((fraction * CGFloat(span)).rounded())
     }
 }
 

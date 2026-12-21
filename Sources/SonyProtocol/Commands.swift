@@ -153,6 +153,8 @@ extension Command {
     public static let supportedFunctions1 = Command([Code.supportGet, 0x00])
     public static let supportedFunctions2 = Command(.command2, [Code.supportGet, 0x00])
     public static let firmwareVersion = Command([Code.firmwareGet, 0x02])
+    public static let modelName = Command([Code.firmwareGet, 0x01])
+    public static let modelColor = Command([Code.firmwareGet, 0x03])
     public static let audioCodec = Command([Code.codecGet, 0x02])
     public static let battery = Command([Code.batteryGet, 0x00])
     public static let equalizerStatus = Command([Code.equalizerStatusGet, 0x00])

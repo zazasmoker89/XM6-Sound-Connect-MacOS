@@ -60,7 +60,17 @@ private struct HeaderView: View {
                 .font(.system(size: 26))
                 .foregroundStyle(.tint)
             VStack(alignment: .leading, spacing: 2) {
-                Text(controller.deviceName).font(.headline)
+                HStack(spacing: 6) {
+                    Text(controller.state.modelName ?? controller.deviceName).font(.headline)
+                    if let color = controller.state.modelColor {
+                        Circle()
+                            .fill(color.swatch)
+                            .overlay(Circle().strokeBorder(.secondary, lineWidth: 0.5))
+                            .frame(width: 10, height: 10)
+                            .accessibilityHidden(true)
+                        Text(color.title).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 HStack(spacing: 8) {
                     if let battery = controller.state.battery {
                         Label("\(battery.level)%", systemImage: batterySymbol(battery))
@@ -397,6 +407,28 @@ private struct FooterView: View {
         }
         .buttonStyle(.borderless)
         .onAppear { NSApp.activate(ignoringOtherApps: true) }
+    }
+}
+
+extension ModelColor {
+    /// Approximate shade for the color dot.
+    var swatch: Color {
+        switch self {
+        case .default, .black: return Color(white: 0.12)
+        case .white: return .white
+        case .silver: return Color(red: 0.80, green: 0.80, blue: 0.78)
+        case .red: return .red
+        case .blue: return Color(red: 0.15, green: 0.20, blue: 0.35)
+        case .pink: return .pink
+        case .yellow: return .yellow
+        case .green: return .green
+        case .gray: return .gray
+        case .gold: return Color(red: 0.83, green: 0.69, blue: 0.40)
+        case .cream: return Color(red: 0.95, green: 0.91, blue: 0.80)
+        case .orange: return .orange
+        case .brown: return .brown
+        case .violet: return .purple
+        }
     }
 }
 

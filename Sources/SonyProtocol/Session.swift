@@ -77,6 +77,8 @@ public final class Session {
         func basic(_ code: UInt8) -> Bool { !known || f1.contains(code) }
 
         enqueue(.firmwareVersion)
+        enqueue(.modelName)
+        enqueue(.modelColor)
         if basic(Feature.codecIndicator) { enqueue(.audioCodec) }
         enqueue(.battery)
 

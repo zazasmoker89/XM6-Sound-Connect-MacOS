@@ -114,6 +114,9 @@ final class DecoderTests: XCTestCase {
     func testFirmware() {
         XCTAssertEqual(Decoder.decode(type: .command1, payload: [0x05, 0x02, 0x05] + Array("1.2.3".utf8)),
                        .firmwareVersion("1.2.3"))
+        XCTAssertEqual(Decoder.decode(type: .command1, payload: [0x05, 0x01, 0x0a] + Array("WH-1000XM6".utf8)),
+                       .modelName("WH-1000XM6"))
+        XCTAssertEqual(Decoder.decode(type: .command1, payload: [0x05, 0x03, 0x30, 0x05]), .modelColor(.blue))
     }
 
     func testCodec() {

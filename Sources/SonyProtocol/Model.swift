@@ -254,6 +254,31 @@ public enum AutomaticPowerOff: CaseIterable, Sendable, Identifiable {
     }
 }
 
+/// The color of the headphones, as reported by the device.
+public enum ModelColor: UInt8, Sendable {
+    case `default` = 0, black, white, silver, red, blue, pink, yellow, green, gray, gold, cream, orange, brown, violet
+
+    public var title: String {
+        switch self {
+        case .default: return "Standard"
+        case .black: return "Black"
+        case .white: return "White"
+        case .silver: return "Silver"
+        case .red: return "Red"
+        case .blue: return "Blue"
+        case .pink: return "Pink"
+        case .yellow: return "Yellow"
+        case .green: return "Green"
+        case .gray: return "Gray"
+        case .gold: return "Gold"
+        case .cream: return "Cream"
+        case .orange: return "Orange"
+        case .brown: return "Brown"
+        case .violet: return "Violet"
+        }
+    }
+}
+
 public enum ListeningMode: String, CaseIterable, Sendable, Identifiable {
     case standard, backgroundMusic, cinema
     public var id: String { rawValue }
@@ -359,6 +384,9 @@ public struct HeadphoneState: Equatable, Sendable {
     public var features2: Set<UInt8> = []
 
     public var firmwareVersion: String?
+    /// As the headphones report it, e.g. "WH-1000XM6".
+    public var modelName: String?
+    public var modelColor: ModelColor?
     public var battery: Battery?
     public var codec: AudioCodec?
     public var ambientSound: AmbientSoundControl?

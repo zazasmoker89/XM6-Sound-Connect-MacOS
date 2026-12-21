@@ -183,6 +183,8 @@ private struct AboutTab: View {
 
     var body: some View {
         Form {
+            LabeledContent("Model", value: controller.state.modelName ?? controller.deviceName)
+            LabeledContent("Color", value: controller.state.modelColor?.title ?? "—")
             LabeledContent("Firmware", value: controller.state.firmwareVersion ?? "—")
             LabeledContent("Audio codec", value: controller.state.codec?.title ?? "—")
             LabeledContent("Protocol version", value: controller.state.protocolVersion.map { "v\($0)" } ?? "—")

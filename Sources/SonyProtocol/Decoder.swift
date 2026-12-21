@@ -5,6 +5,8 @@ public enum Update: Equatable, Sendable {
     case initialized(protocolVersion: Int)
     case supportedFunctions(table: Int, Set<UInt8>)
     case firmwareVersion(String)
+    case modelName(String)
+    case modelColor(ModelColor)
     case battery(Battery)
     case codec(AudioCodec)
     /// `inquiry` and `length` describe the layout the device uses, so writes can match it.
@@ -59,10 +61,19 @@ public enum Decoder {
             return .supportedFunctions(table: 1, supportList(p))
 
         case Code.firmwareRet:
-            guard p.count >= 3, p[1] == 0x02 else { return nil }
+            // [code, 0x01 model name | 0x02 firmware, length, text] or [code, 0x03, series, color]
+            guard p.count >= 3 else { return nil }
+            if p[1] == 0x03 {
+                guard p.count >= 4, let color = ModelColor(rawValue: p[3]) else { return nil }
+                return .modelColor(color)
+            }
             let bytes = p.dropFirst(3).prefix(Int(p[2]))
-            guard let version = String(bytes: bytes, encoding: .utf8), !version.isEmpty else { return nil }
-            return .firmwareVersion(version)
+            guard let text = String(bytes: bytes, encoding: .utf8), !text.isEmpty else { return nil }
+            switch p[1] {
+            case 0x01: return .modelName(text)
+            case 0x02: return .firmwareVersion(text)
+            default: return nil
+            }
 
         case Code.codecRet, Code.codecNotify:
             guard p.count >= 3, p[1] == 0x02 else { return nil }
@@ -269,6 +280,8 @@ extension HeadphoneState {
         case .supportedFunctions(let table, let set):
             if table == 1 { features1 = set } else { features2 = set }
         case .firmwareVersion(let v): firmwareVersion = v
+        case .modelName(let v): modelName = v
+        case .modelColor(let v): modelColor = v
         case .battery(let b): battery = b
         case .codec(let c): codec = c
         case .ambientSound(let a, _, _): ambientSound = a

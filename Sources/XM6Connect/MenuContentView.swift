@@ -55,40 +55,34 @@ private struct HeaderView: View {
     @EnvironmentObject var controller: HeadphoneController
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: "headphones")
-                .font(.system(size: 26))
-                .foregroundStyle(.tint)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(controller.state.modelName ?? controller.deviceName).font(.headline)
-                    if let color = controller.state.modelColor {
-                        Circle()
-                            .fill(color.swatch)
-                            .overlay(Circle().strokeBorder(.secondary, lineWidth: 0.5))
-                            .frame(width: 10, height: 10)
-                            .accessibilityHidden(true)
-                        Text(color.title).font(.caption).foregroundStyle(.secondary)
-                    }
+        let state = controller.state
+        let shade = state.modelColor?.swatch ?? Color.gray
+        VStack(spacing: 6) {
+            FloatingHeadphones(color: shade)
+            Text(state.modelName ?? controller.deviceName)
+                .font(.title2.weight(.bold))
+            HStack(spacing: 10) {
+                if let battery = state.battery {
+                    Label("\(battery.level)%", systemImage: batterySymbol(battery))
                 }
-                HStack(spacing: 8) {
-                    if let battery = controller.state.battery {
-                        Label("\(battery.level)%", systemImage: batterySymbol(battery))
-                    }
-                    if let db = controller.state.soundPressure {
-                        Label("\(db) dB", systemImage: "ear")
-                    }
-                    if let codec = controller.state.codec {
-                        Text(codec.title)
-                            .padding(.horizontal, 5)
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
-                    }
+                if let color = state.modelColor {
+                    Text(color.title)
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                if let db = state.soundPressure {
+                    Label("\(db) dB", systemImage: "ear")
+                }
             }
-            Spacer()
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                if let codec = state.codec { Text(codec.title) }
+                if state.dseeExtreme == true { Text("DSEE Extreme") }
+            }
+            .font(.caption.weight(.heavy))
         }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+        .background(shade.opacity(0.3), in: RoundedRectangle(cornerRadius: 14))
     }
 
     private func batterySymbol(_ battery: Battery) -> String {
@@ -111,16 +105,14 @@ private struct NoiseControlSection: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Noise Control").font(.subheadline.weight(.semibold))
 
-            Picker("Mode", selection: Binding(
-                get: { controller.state.ambientSound?.mode ?? .off },
-                set: { controller.setNoiseMode($0) }
-            )) {
-                Text("Noise Cancelling").tag(NoiseMode.noiseCancelling)
-                Text("Ambient").tag(NoiseMode.ambientSound)
-                Text("Off").tag(NoiseMode.off)
+            HStack(alignment: .top) {
+                ForEach(NoiseMode.allCases) { mode in
+                    NoiseModeButton(mode: mode, selected: controller.state.ambientSound?.mode == mode) {
+                        controller.setNoiseMode(mode)
+                    }
+                }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            .frame(maxWidth: .infinity)
             .disabled(controller.state.ambientSound == nil)
 
             if let ambient = controller.state.ambientSound, ambient.mode == .ambientSound {
@@ -156,6 +148,68 @@ private struct NoiseControlSection: View {
                     ))
                 }
             }
+        }
+    }
+}
+
+/// The headphones gently bobbing over their shadow.
+private struct FloatingHeadphones: View {
+    let color: Color
+    @State private var up = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: "headphones")
+                .font(.system(size: 76, weight: .light))
+                .foregroundStyle(LinearGradient(colors: [color.opacity(0.75), color], startPoint: .top, endPoint: .bottom))
+                .shadow(color: .white.opacity(0.25), radius: 0.5) // keeps dark colors visible on a dark card
+                .offset(y: up ? -5 : 3)
+            Ellipse()
+                .fill(.black.opacity(up ? 0.15 : 0.3))
+                .frame(width: up ? 50 : 62, height: 7)
+                .blur(radius: 3)
+        }
+        .accessibilityHidden(true)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) { up = true }
+        }
+    }
+}
+
+/// A round mode button with its name underneath.
+private struct NoiseModeButton: View {
+    let mode: NoiseMode
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 20))
+                    .frame(width: 44, height: 44)
+                    .foregroundStyle(selected ? Color.black : Color.primary)
+                    .background(Circle().fill(selected ? Color.orange.opacity(0.85) : Color.clear))
+                    .overlay(Circle().strokeBorder(selected ? Color.clear : Color.secondary, lineWidth: 1.5))
+                Text(mode.title)
+                    .font(.caption)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(mode.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var symbol: String {
+        switch mode {
+        case .noiseCancelling: return "person.crop.circle"
+        case .ambientSound: return "person.wave.2"
+        case .off: return "circle"
         }
     }
 }

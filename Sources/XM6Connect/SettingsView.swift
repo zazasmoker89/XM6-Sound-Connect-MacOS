@@ -1,5 +1,6 @@
 #if os(macOS)
 import SwiftUI
+import UniformTypeIdentifiers
 import SonyProtocol
 
 struct SettingsView: View {
@@ -19,6 +20,7 @@ struct SettingsView: View {
 private struct HeadphoneSettingsTab: View {
     @EnvironmentObject var controller: HeadphoneController
     @State private var confirmPowerOff = false
+    @AppStorage(HeaderPhoto.key) private var photoPath = ""
 
     var body: some View {
         Form {
@@ -34,6 +36,21 @@ private struct HeadphoneSettingsTab: View {
                         Text(device.name).tag(device.id)
                     }
                 }
+                LabeledContent("Photo in the menu") {
+                    HStack {
+                        Button("Choose…") { if let path = HeaderPhoto.choose() { photoPath = path } }
+                        if !photoPath.isEmpty {
+                            Button("Remove") {
+                                try? FileManager.default.removeItem(atPath: photoPath)
+                                photoPath = ""
+                            }
+                        }
+                    }
+                }
+            } footer: {
+                Text("A photo of your own headphones. One with a transparent background looks best: in Finder, right-click the image and choose Quick Actions › Remove Background.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             let state = controller.state
@@ -156,6 +173,45 @@ private struct HeadphoneSettingsTab: View {
             .disabled(!connected)
         }
         .formStyle(.grouped)
+    }
+}
+
+/// The user's own photo of their headphones, shown floating in the menu.
+enum HeaderPhoto {
+    static let key = "headerPhotoPath"
+
+    /// Asks for an image, stores a copy at most 600 px wide and returns its path.
+    static func choose() -> String? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url, let image = NSImage(contentsOf: url),
+              image.size.width > 0, image.size.height > 0 else { return nil }
+
+        let scale = min(1, 600 / max(image.size.width, image.size.height))
+        let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
+        let resized = NSImage(size: size, flipped: false) { rect in
+            image.draw(in: rect)
+            return true
+        }
+        guard let tiff = resized.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+              let png = bitmap.representation(using: .png, properties: [:]) else { return nil }
+
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("XM6Connect", isDirectory: true)
+        // A new name each time, so the menu notices the change.
+        let file = dir.appendingPathComponent("header-photo-\(Int(Date().timeIntervalSince1970)).png")
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try png.write(to: file)
+        } catch {
+            NSAlert(error: error).runModal()
+            return nil
+        }
+        if let old = UserDefaults.standard.string(forKey: key), !old.isEmpty {
+            try? FileManager.default.removeItem(atPath: old)
+        }
+        return file.path
     }
 }
 

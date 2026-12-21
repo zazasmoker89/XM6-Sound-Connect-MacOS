@@ -155,14 +155,25 @@ private struct NoiseControlSection: View {
 /// The headphones gently bobbing over their shadow.
 private struct FloatingHeadphones: View {
     let color: Color
+    @AppStorage(HeaderPhoto.key) private var photoPath = ""
     @State private var up = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 6) {
-            HeadphonesDrawing(color: color)
-                .frame(width: 120, height: 100)
-                .offset(y: up ? -5 : 3)
+            Group {
+                if let photo = NSImage(contentsOfFile: photoPath) {
+                    Image(nsImage: photo)
+                        .resizable()
+                        .scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .frame(maxWidth: 220, maxHeight: 130)
+                } else {
+                    HeadphonesDrawing(color: color)
+                        .frame(width: 120, height: 100)
+                }
+            }
+            .offset(y: up ? -5 : 3)
             Ellipse()
                 .fill(.black.opacity(up ? 0.15 : 0.3))
                 .frame(width: up ? 50 : 62, height: 7)

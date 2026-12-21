@@ -189,23 +189,23 @@ private struct HeadphonesDrawing: View {
 
             // Headband
             var band = Path()
-            band.move(to: CGPoint(x: w * 0.2, y: h * 0.55))
-            band.addCurve(to: CGPoint(x: w * 0.8, y: h * 0.55),
+            band.move(to: CGPoint(x: w * 0.2, y: h * 0.45))
+            band.addCurve(to: CGPoint(x: w * 0.8, y: h * 0.45),
                           control1: CGPoint(x: w * 0.18, y: -h * 0.08),
                           control2: CGPoint(x: w * 0.82, y: -h * 0.08))
-            let bandShape = band.strokedPath(StrokeStyle(lineWidth: w * 0.085, lineCap: .round))
+            let bandShape = band.strokedPath(StrokeStyle(lineWidth: w * 0.065, lineCap: .round))
             ctx.fill(bandShape, with: .color(color))
             ctx.fill(bandShape, with: .linearGradient(shine, startPoint: CGPoint(x: w / 2, y: 0), endPoint: CGPoint(x: w / 2, y: h * 0.5)))
             ctx.stroke(bandShape, with: outline, lineWidth: 0.5)
 
             for x in [w * 0.2, w * 0.8] {
                 // Metal slider
-                let slider = Path(roundedRect: CGRect(x: x - w * 0.018, y: h * 0.5, width: w * 0.036, height: h * 0.16), cornerRadius: 1.5)
+                let slider = Path(roundedRect: CGRect(x: x - w * 0.015, y: h * 0.44, width: w * 0.03, height: h * 0.2), cornerRadius: 1.5)
                 ctx.fill(slider, with: .color(Color(white: 0.78)))
 
                 // Ear cup with the cushion on the inner side
-                let cup = CGRect(x: x - w * 0.15, y: h * 0.6, width: w * 0.3, height: h * 0.4)
-                let cupShape = Path(roundedRect: cup, cornerRadius: w * 0.12, style: .continuous)
+                let cup = CGRect(x: x - w * 0.135, y: h * 0.58, width: w * 0.27, height: h * 0.42)
+                let cupShape = Path(roundedRect: cup, cornerRadius: w * 0.13, style: .continuous)
                 ctx.fill(cupShape, with: .color(color))
                 ctx.fill(cupShape, with: .linearGradient(shine, startPoint: CGPoint(x: cup.minX, y: cup.minY),
                                                          endPoint: CGPoint(x: cup.maxX, y: cup.maxY)))

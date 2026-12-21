@@ -160,10 +160,8 @@ private struct FloatingHeadphones: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: "headphones")
-                .font(.system(size: 76, weight: .light))
-                .foregroundStyle(LinearGradient(colors: [color.opacity(0.75), color], startPoint: .top, endPoint: .bottom))
-                .shadow(color: .white.opacity(0.25), radius: 0.5) // keeps dark colors visible on a dark card
+            HeadphonesDrawing(color: color)
+                .frame(width: 120, height: 100)
                 .offset(y: up ? -5 : 3)
             Ellipse()
                 .fill(.black.opacity(up ? 0.15 : 0.3))
@@ -174,6 +172,48 @@ private struct FloatingHeadphones: View {
         .onAppear {
             guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) { up = true }
+        }
+    }
+}
+
+/// Over-ear headphones seen from the front, drawn in the headphones' color.
+/// An original drawing: Sony's product photos can't be shipped in this app.
+private struct HeadphonesDrawing: View {
+    let color: Color
+
+    var body: some View {
+        Canvas { ctx, size in
+            let w = size.width, h = size.height
+            let shine = Gradient(colors: [.white.opacity(0.45), .white.opacity(0)])
+            let outline = GraphicsContext.Shading.color(.gray.opacity(0.6)) // keeps dark colors visible on a dark card
+
+            // Headband
+            var band = Path()
+            band.move(to: CGPoint(x: w * 0.2, y: h * 0.55))
+            band.addCurve(to: CGPoint(x: w * 0.8, y: h * 0.55),
+                          control1: CGPoint(x: w * 0.18, y: -h * 0.08),
+                          control2: CGPoint(x: w * 0.82, y: -h * 0.08))
+            let bandShape = band.strokedPath(StrokeStyle(lineWidth: w * 0.085, lineCap: .round))
+            ctx.fill(bandShape, with: .color(color))
+            ctx.fill(bandShape, with: .linearGradient(shine, startPoint: CGPoint(x: w / 2, y: 0), endPoint: CGPoint(x: w / 2, y: h * 0.5)))
+            ctx.stroke(bandShape, with: outline, lineWidth: 0.5)
+
+            for x in [w * 0.2, w * 0.8] {
+                // Metal slider
+                let slider = Path(roundedRect: CGRect(x: x - w * 0.018, y: h * 0.5, width: w * 0.036, height: h * 0.16), cornerRadius: 1.5)
+                ctx.fill(slider, with: .color(Color(white: 0.78)))
+
+                // Ear cup with the cushion on the inner side
+                let cup = CGRect(x: x - w * 0.15, y: h * 0.6, width: w * 0.3, height: h * 0.4)
+                let cupShape = Path(roundedRect: cup, cornerRadius: w * 0.12, style: .continuous)
+                ctx.fill(cupShape, with: .color(color))
+                ctx.fill(cupShape, with: .linearGradient(shine, startPoint: CGPoint(x: cup.minX, y: cup.minY),
+                                                         endPoint: CGPoint(x: cup.maxX, y: cup.maxY)))
+                let cushionX = x < w / 2 ? cup.maxX - w * 0.06 : cup.minX + w * 0.01
+                let cushion = CGRect(x: cushionX, y: cup.minY + h * 0.05, width: w * 0.05, height: cup.height - h * 0.1)
+                ctx.fill(Path(roundedRect: cushion, cornerRadius: w * 0.025), with: .color(.black.opacity(0.3)))
+                ctx.stroke(cupShape, with: outline, lineWidth: 0.5)
+            }
         }
     }
 }

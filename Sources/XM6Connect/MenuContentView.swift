@@ -11,6 +11,7 @@ struct MenuContentView: View {
 
             switch controller.connection {
             case .connected:
+                SourcePicker()
                 Divider()
                 NoiseControlSection()
                 if controller.state.listeningMode != nil {
@@ -104,6 +105,29 @@ private struct HeaderView: View {
         case ..<63: return "battery.50"
         case ..<88: return "battery.75"
         default: return "battery.100"
+        }
+    }
+}
+
+/// Chooses which device plays, when the headphones are connected to two at once.
+private struct SourcePicker: View {
+    @EnvironmentObject var controller: HeadphoneController
+
+    var body: some View {
+        let devices = (controller.state.sourceDevices ?? []).filter(\.isConnected)
+        if devices.count > 1 {
+            Picker("Play from", selection: Binding(
+                get: { controller.state.playbackDeviceID ?? 0 },
+                set: { id in
+                    guard let device = devices.first(where: { $0.connectionID == id }) else { return }
+                    controller.apply { $0.switchPlayback(to: device) }
+                }
+            )) {
+                if !devices.contains(where: { $0.connectionID == controller.state.playbackDeviceID }) {
+                    Text("–").tag(controller.state.playbackDeviceID ?? 0)
+                }
+                ForEach(devices) { Text($0.name).tag($0.connectionID) }
+            }
         }
     }
 }

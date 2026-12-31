@@ -1,7 +1,7 @@
 #if os(macOS)
 import AppKit
 import AVFoundation
-import CoreAudio
+import Carbon.HIToolbox
 import IOBluetooth
 import SonyProtocol
 
@@ -45,6 +45,22 @@ final class HeadphoneController: ObservableObject {
     private let speech = AVSpeechSynthesizer()
     private var greetWhenConnected = false
 
+    /// Stops macOS from switching to the headphones' microphone, which lowers their sound quality.
+    @Published var keepMacMicrophone = UserDefaults.standard.bool(forKey: "keepMacMicrophone") {
+        didSet {
+            UserDefaults.standard.set(keepMacMicrophone, forKey: "keepMacMicrophone")
+            restoreMacMicrophone()
+        }
+    }
+    /// Control-Option-Command-N, in any app.
+    @Published var noiseShortcut = UserDefaults.standard.bool(forKey: "noiseShortcut") {
+        didSet {
+            UserDefaults.standard.set(noiseShortcut, forKey: "noiseShortcut")
+            updateShortcut()
+        }
+    }
+    private var hotKey: EventHotKeyRef?
+
     init() {
         selectedDeviceID = UserDefaults.standard.string(forKey: "selectedDeviceID")
         notificationTarget.controller = self
@@ -54,7 +70,46 @@ final class HeadphoneController: ObservableObject {
             forConnectNotifications: notificationTarget,
             selector: #selector(NotificationTarget.deviceConnected(_:device:))
         )
+        MacAudio.onInputChange { [weak self] in
+            Task { @MainActor in self?.restoreMacMicrophone() }
+        }
+        installShortcutHandler()
+        updateShortcut()
         connect()
+    }
+
+    // MARK: Mac microphone and keyboard shortcut
+
+    private func restoreMacMicrophone() {
+        guard keepMacMicrophone, let address = selectedDeviceID,
+              MacAudio.inputUID()?.localizedCaseInsensitiveContains(address) == true,
+              let microphone = MacAudio.builtInMicrophone() else { return }
+        appendLog(MacAudio.setInput(microphone) ? "Kept the Mac's microphone" : "Couldn't switch to the Mac's microphone")
+    }
+
+    private func installShortcutHandler() {
+        var event = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, context in
+            guard let context else { return noErr }
+            let controller = Unmanaged<HeadphoneController>.fromOpaque(context).takeUnretainedValue()
+            Task { @MainActor in controller.toggleNoiseCancelling() }
+            return noErr
+        }, 1, &event, Unmanaged.passUnretained(self).toOpaque(), nil)
+    }
+
+    private func updateShortcut() {
+        if let hotKey { UnregisterEventHotKey(hotKey) }
+        hotKey = nil
+        guard noiseShortcut else { return }
+        let id = EventHotKeyID(signature: OSType(0x584D3643), id: 1) // "XM6C"
+        let status = RegisterEventHotKey(UInt32(kVK_ANSI_N), UInt32(controlKey | optionKey | cmdKey), id,
+                                         GetApplicationEventTarget(), 0, &hotKey)
+        if status != noErr { appendLog("Couldn't register the keyboard shortcut (\(status))") }
+    }
+
+    private func toggleNoiseCancelling() {
+        guard let mode = state.ambientSound?.mode else { return }
+        setNoiseMode(mode == .noiseCancelling ? .ambientSound : .noiseCancelling)
     }
 
     // MARK: Devices
@@ -176,7 +231,7 @@ final class HeadphoneController: ObservableObject {
             // Wait until macOS plays through the headphones, so it never comes out of the speakers.
             for _ in 0..<20 {
                 if connection != .connected { return }
-                if Self.defaultOutputUID()?.localizedCaseInsensitiveContains(address) == true {
+                if MacAudio.outputUID()?.localizedCaseInsensitiveContains(address) == true {
                     let utterance = AVSpeechUtterance(string: spokenGreeting(at: Date()))
                     utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
                     speech.speak(utterance)
@@ -186,22 +241,6 @@ final class HeadphoneController: ObservableObject {
             }
             appendLog("No greeting: the headphones aren't the Mac's sound output")
         }
-    }
-
-    /// Bluetooth outputs have the device's address in their UID, e.g. "AA-BB-CC-DD-EE-FF:output".
-    private static func defaultOutputUID() -> String? {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-                                                 mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var device = AudioObjectID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr
-        else { return nil }
-        address.mSelector = kAudioDevicePropertyDeviceUID
-        var uid: Unmanaged<CFString>?
-        size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &uid) == noErr else { return nil }
-        return uid?.takeRetainedValue() as String?
     }
 
     func disconnect() {

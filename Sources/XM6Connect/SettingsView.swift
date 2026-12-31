@@ -1,4 +1,5 @@
 #if os(macOS)
+import ServiceManagement
 import SwiftUI
 import SonyProtocol
 
@@ -20,6 +21,8 @@ private struct HeadphoneSettingsTab: View {
     @EnvironmentObject var controller: HeadphoneController
     @State private var confirmPowerOff = false
     @AppStorage(HeadphoneController.greetingKey) private var greeting = true
+    @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var loginError: String?
 
     var body: some View {
         Form {
@@ -35,7 +38,20 @@ private struct HeadphoneSettingsTab: View {
                         Text(device.name).tag(device.id)
                     }
                 }
+            }
+
+            Section("On this Mac") {
+                Toggle("Open at login", isOn: Binding(get: { opensAtLogin }, set: setOpensAtLogin))
+                if let loginError {
+                    Text(loginError).font(.caption).foregroundStyle(.red)
+                }
                 Toggle("Say the time of day and date when connecting", isOn: $greeting)
+                Toggle("Switch noise control with ⌃⌥⌘N", isOn: $controller.noiseShortcut)
+                Toggle("Keep using the Mac's microphone", isOn: $controller.keepMacMicrophone)
+                    .disabled(MacAudio.builtInMicrophone() == nil)
+                Text("Calls sound better when the headphones don't have to be the microphone too.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             let state = controller.state
@@ -158,6 +174,17 @@ private struct HeadphoneSettingsTab: View {
             .disabled(!connected)
         }
         .formStyle(.grouped)
+    }
+
+    private func setOpensAtLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            loginError = SMAppService.mainApp.status == .requiresApproval
+                ? "Allow XM6 Connect in System Settings › General › Login Items." : nil
+        } catch {
+            loginError = error.localizedDescription
+        }
+        opensAtLogin = SMAppService.mainApp.status == .enabled
     }
 }
 

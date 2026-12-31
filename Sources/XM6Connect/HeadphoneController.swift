@@ -13,6 +13,8 @@ final class HeadphoneController: ObservableObject {
         case disconnected
         case connecting
         case connected
+        /// Let go so Sound Connect on the phone can take over, until the user or the headphones reconnect.
+        case released
         case failed(String)
     }
 
@@ -165,7 +167,7 @@ final class HeadphoneController: ObservableObject {
 
     /// `force` (the user pressed Connect) tries the selected headphones even if macOS says they aren't connected.
     func connect(force: Bool = false) {
-        guard connection != .connecting, connection != .connected else { return }
+        guard connection != .connecting, connection != .connected, force || connection != .released else { return }
         refreshPairedDevices()
         guard let selected = selectedDeviceID else {
             connection = .noDevice
@@ -281,6 +283,13 @@ final class HeadphoneController: ObservableObject {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             self?.connect()
         }
+    }
+
+    /// The headphones accept one controlling app at a time.
+    func releaseForPhone() {
+        teardown()
+        connection = .released
+        appendLog("Released for the phone")
     }
 
     func disconnect() {

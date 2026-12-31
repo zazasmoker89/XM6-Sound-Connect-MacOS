@@ -37,6 +37,11 @@ struct MenuContentView: View {
                 Text("Headphones aren't connected to this Mac.")
                     .foregroundStyle(.secondary)
                 Button("Connect") { controller.connect(force: true) }
+            case .released:
+                Text("You can use Sound Connect on your phone now. Close it there before you take control back.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Control from This Mac") { controller.connect(force: true) }
             case .failed(let message):
                 Text(message)
                     .foregroundStyle(.red)
@@ -474,6 +479,8 @@ private struct FooterView: View {
             }
             Spacer()
             if controller.connection == .connected {
+                Button("Use Phone App") { controller.releaseForPhone() }
+                    .help("Lets Sound Connect on your phone control the headphones. Sound keeps playing.")
                 Button { controller.refresh() } label: { Image(systemName: "arrow.clockwise") }
                     .help("Refresh")
             }

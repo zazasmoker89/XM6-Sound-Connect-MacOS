@@ -41,6 +41,8 @@ When the headphones connect, the Mac says the time of day and date through them 
 
 The app connects on its own whenever the headphones connect to the Mac. Its menu bar icon is hidden while they aren't connected; open the app again to show it, for example to reach Settings or Quit. Changes you make with the buttons on the headphones show up live.
 
+The headphones accept one controlling app at a time. To open Sound Connect on your phone, choose **Use Phone App** in the menu first.
+
 ### What Sound Connect has and this app doesn't
 
 - Firmware updates (Sony sends them through its own servers and app)

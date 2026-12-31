@@ -56,33 +56,44 @@ private struct HeaderView: View {
 
     var body: some View {
         let state = controller.state
-        let shade = state.modelColor?.swatch ?? Color.gray
-        VStack(spacing: 6) {
-            FloatingHeadphones(color: shade)
-            Text(state.modelName ?? controller.deviceName)
-                .font(.title2.weight(.bold))
-            HStack(spacing: 10) {
-                if let battery = state.battery {
-                    Label("\(battery.level)%", systemImage: batterySymbol(battery))
-                }
-                if let color = state.modelColor {
-                    Text(color.title)
-                }
-                if let db = state.soundPressure {
-                    Label("\(db) dB", systemImage: "ear")
-                }
-            }
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(state.modelName ?? controller.deviceName).font(.headline)
+                Spacer()
                 if let codec = state.codec { Text(codec.title) }
                 if state.dseeExtreme == true { Text("DSEE Extreme") }
             }
-            .font(.caption.weight(.heavy))
+            .font(.caption.weight(.semibold))
+            if controller.connection == .connected {
+                HStack(spacing: 16) {
+                    if let color = state.modelColor {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(color.swatch)
+                                .overlay(Circle().strokeBorder(.secondary, lineWidth: 0.5))
+                                .frame(width: 14, height: 14)
+                            Text(color.title)
+                        }
+                    }
+                    if state.measuresSoundPressure {
+                        Label(state.soundPressure.map { "\($0) dB" } ?? "– dB", systemImage: "ear")
+                            .monospacedDigit()
+                            .help("Sound level at your ears, measured by the headphones while something plays")
+                    }
+                    if let battery = state.battery {
+                        Label("\(battery.level)%", systemImage: batterySymbol(battery))
+                    }
+                }
+                .font(.title3)
+            }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 14)
-        .background(shade.opacity(0.3), in: RoundedRectangle(cornerRadius: 14))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task {
+            while !Task.isCancelled {
+                controller.pollSoundPressure()
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
     }
 
     private func batterySymbol(_ battery: Battery) -> String {
@@ -147,83 +158,6 @@ private struct NoiseControlSection: View {
                         set: { on in var v = ambient; v.autoAmbient = on; controller.apply { $0.setAmbientSound(v) } }
                     ))
                 }
-            }
-        }
-    }
-}
-
-/// The headphones gently bobbing over their shadow.
-private struct FloatingHeadphones: View {
-    let color: Color
-    @AppStorage(HeaderPhoto.key) private var photoPath = ""
-    @State private var up = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(spacing: 6) {
-            Group {
-                if let photo = NSImage(contentsOfFile: photoPath) {
-                    Image(nsImage: photo)
-                        .resizable()
-                        .scaledToFit()
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .frame(maxWidth: 220, maxHeight: 130)
-                } else {
-                    HeadphonesDrawing(color: color)
-                        .frame(width: 120, height: 100)
-                }
-            }
-            .offset(y: up ? -5 : 3)
-            Ellipse()
-                .fill(.black.opacity(up ? 0.15 : 0.3))
-                .frame(width: up ? 50 : 62, height: 7)
-                .blur(radius: 3)
-        }
-        .accessibilityHidden(true)
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) { up = true }
-        }
-    }
-}
-
-/// Over-ear headphones seen from the front, drawn in the headphones' color.
-/// An original drawing: Sony's product photos can't be shipped in this app.
-private struct HeadphonesDrawing: View {
-    let color: Color
-
-    var body: some View {
-        Canvas { ctx, size in
-            let w = size.width, h = size.height
-            let shine = Gradient(colors: [.white.opacity(0.45), .white.opacity(0)])
-            let outline = GraphicsContext.Shading.color(.gray.opacity(0.6)) // keeps dark colors visible on a dark card
-
-            // Headband
-            var band = Path()
-            band.move(to: CGPoint(x: w * 0.2, y: h * 0.45))
-            band.addCurve(to: CGPoint(x: w * 0.8, y: h * 0.45),
-                          control1: CGPoint(x: w * 0.18, y: -h * 0.08),
-                          control2: CGPoint(x: w * 0.82, y: -h * 0.08))
-            let bandShape = band.strokedPath(StrokeStyle(lineWidth: w * 0.065, lineCap: .round))
-            ctx.fill(bandShape, with: .color(color))
-            ctx.fill(bandShape, with: .linearGradient(shine, startPoint: CGPoint(x: w / 2, y: 0), endPoint: CGPoint(x: w / 2, y: h * 0.5)))
-            ctx.stroke(bandShape, with: outline, lineWidth: 0.5)
-
-            for x in [w * 0.2, w * 0.8] {
-                // Metal slider
-                let slider = Path(roundedRect: CGRect(x: x - w * 0.015, y: h * 0.44, width: w * 0.03, height: h * 0.2), cornerRadius: 1.5)
-                ctx.fill(slider, with: .color(Color(white: 0.78)))
-
-                // Ear cup with the cushion on the inner side
-                let cup = CGRect(x: x - w * 0.135, y: h * 0.58, width: w * 0.27, height: h * 0.42)
-                let cupShape = Path(roundedRect: cup, cornerRadius: w * 0.13, style: .continuous)
-                ctx.fill(cupShape, with: .color(color))
-                ctx.fill(cupShape, with: .linearGradient(shine, startPoint: CGPoint(x: cup.minX, y: cup.minY),
-                                                         endPoint: CGPoint(x: cup.maxX, y: cup.maxY)))
-                let cushionX = x < w / 2 ? cup.maxX - w * 0.06 : cup.minX + w * 0.01
-                let cushion = CGRect(x: cushionX, y: cup.minY + h * 0.05, width: w * 0.05, height: cup.height - h * 0.1)
-                ctx.fill(Path(roundedRect: cushion, cornerRadius: w * 0.025), with: .color(.black.opacity(0.3)))
-                ctx.stroke(cupShape, with: outline, lineWidth: 0.5)
             }
         }
     }
@@ -327,6 +261,11 @@ private struct EqualizerSection: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
+                    if let correction = AutoEq.correction(for: controller.state.modelName ?? controller.deviceName, current: current) {
+                        Button("AutoEq") { controller.setEqualizerBands(correction) }
+                            .controlSize(.small)
+                            .help("Correct the sound of this model using AutoEq's measurements. Replaces the bands of your custom preset.")
+                    }
                     Button("Reset to Flat") { controller.setEqualizerBands(current.flattened) }
                         .controlSize(.small)
                 }

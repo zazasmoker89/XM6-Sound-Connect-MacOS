@@ -147,6 +147,11 @@ public final class Session {
         }
     }
 
+    /// Skipped while other commands are waiting, so frequent calls can't pile up.
+    public func refreshSoundPressure() {
+        if isIdle, let inquiry = soundPressureInquiry { enqueue(.soundPressure(inquiry: inquiry)) }
+    }
+
     private var devicesInquiry: UInt8? {
         let f2 = state.features2
         if !f2.isDisjoint(with: Feature.pairingWithClass) { return Inquiry.devicesWithClass }
@@ -361,7 +366,10 @@ public final class Session {
             pump()
 
         case .command1, .command2:
-            log?("← \(frame.type) \(frame.payload.hex)")
+            // Live sound pressure is polled every second and would flood the log.
+            if !(frame.payload.first == Code.safeListeningRet && frame.payload.dropFirst(2).first != 0) {
+                log?("← \(frame.type) \(frame.payload.hex)")
+            }
             acknowledge(frame.sequence)
             let decoded = isV1 ? V1.decode(type: frame.type, payload: frame.payload)
                                : Decoder.decode(type: frame.type, payload: frame.payload)
@@ -423,7 +431,7 @@ public final class Session {
 
     private func transmit(_ command: Command, attempts: Int) {
         inFlight = (command, Date(), attempts)
-        log?("→ \(command)")
+        if command.payload.first != Code.safeListeningGet { log?("→ \(command)") }
         send(Frame(type: command.type, sequence: sequence, payload: command.payload).encoded())
     }
 

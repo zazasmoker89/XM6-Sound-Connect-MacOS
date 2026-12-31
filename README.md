@@ -17,10 +17,11 @@ Only the WH-1000XM6 has been tried on real hardware. Reports from other models a
 
 From the menu bar:
 
-- Battery level and the audio codec in use. Sound pressure (dB) on models that measure it.
+- The headphones' color, battery level and audio codec, plus the live sound level at your ears (dB) on models that measure it
 - Noise Cancelling / Ambient Sound / Off, ambient level (1–20), Focus on Voice, and Auto Ambient Sound
 - Listening mode: Standard, Background Music (with room size) and Cinema
 - Equalizer: the XM6's 10-band EQ (31 Hz–16 kHz, ±6) and its presets (Heavy, Clear, Hard, Soft, Custom, User 1–5). Older models get Clear Bass plus 5 bands.
+- **AutoEq** button: corrects the sound of the WH-1000XM3–XM6 and WF-1000XM3–XM5 using measurements from [AutoEq](https://github.com/jaakkopasanen/AutoEq). It replaces the bands of your custom preset. Sony doesn't publish how its equalizer filters work, so the result is an approximation.
 - Now playing, play/pause/next/previous and headphone volume
 
 In Settings (⌘,):
@@ -31,6 +32,8 @@ In Settings (⌘,):
 - Speak-to-Chat on/off, sensitivity and timeout
 - Pause when taken off, voice guidance and its volume, automatic power off, turn off
 - Firmware version and a protocol log, useful for debugging
+
+When the headphones connect, the Mac says the time of day and date through them ("Good morning. Today is …"). You can turn this off in Settings.
 
 The app connects on its own whenever the headphones connect to the Mac. Changes you make with the buttons on the headphones show up live.
 
@@ -96,9 +99,13 @@ The protocol knowledge comes from community reverse-engineering, especially the 
 
 ## Status and known gaps
 
-This is an early version. The basics work on a real WH-1000XM6. The equalizer, listening modes, playback controls and multipoint list are newer and not yet confirmed on hardware.
+This is an early version. The basics work on a real WH-1000XM6. The equalizer, listening modes, playback controls, multipoint list, AutoEq and the spoken greeting are newer and not yet confirmed on hardware.
 
 If something doesn't work, open **Settings › Log**, copy the log, and open an issue with it. The raw bytes are usually enough to fix the command.
+
+## Credits
+
+The AutoEq settings are fitted to error curves from [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen (MIT), based on measurements by Kuulokenurkka (WH-1000XM6) and oratory1990 (the other models).
 
 ## License
 

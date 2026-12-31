@@ -418,6 +418,7 @@ public struct HeadphoneState: Equatable, Sendable {
     public var nowPlaying: NowPlaying?
     /// Sound pressure reaching your ears, in dB.
     public var soundPressure: Int?
+    public var measuresSoundPressure: Bool { !features2.isDisjoint(with: Feature.safeListening) }
 
     public var sourceDevices: [SourceDevice]?
     public var playbackDeviceID: UInt8?

@@ -300,4 +300,27 @@ final class SessionTests: XCTestCase {
         session.receive(Frame(type: .ack, sequence: 0, payload: []).encoded())
         XCTAssertTrue(session.isIdle)
     }
+
+    func testAutoEqMatchesModelAndLayout() {
+        for (model, layout) in [("WH-1000XM6", EqualizerLayout.tenBand), ("LE_WH-1000XM4", .fiveBandClearBass)] {
+            let flat = Equalizer(preset: .user1, layout: layout, bands: Array(repeating: 0, count: layout.bandCount))
+            let eq = AutoEq.correction(for: model, current: flat)
+            XCTAssertEqual(eq?.preset, .user1)
+            XCTAssertEqual(eq?.bands.count, layout.bandCount)
+            XCTAssertTrue(eq?.bands.allSatisfy(layout.range.contains) == true)
+            XCTAssertNil(AutoEq.correction(for: "LinkBuds S", current: flat))
+        }
+    }
+
+    func testSpokenGreeting() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        func greeting(_ hour: Int) -> String {
+            spokenGreeting(at: calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: hour))!, calendar: calendar)
+        }
+        XCTAssertEqual(greeting(5), "Good morning. Today is Thursday, December 31.")
+        XCTAssertTrue(greeting(12).hasPrefix("Good afternoon"))
+        XCTAssertTrue(greeting(18).hasPrefix("Good evening"))
+        XCTAssertTrue(greeting(4).hasPrefix("Good evening"))
+    }
 }

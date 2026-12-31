@@ -1,5 +1,7 @@
 #if os(macOS)
-import Foundation
+import AppKit
+import AVFoundation
+import CoreAudio
 import IOBluetooth
 import SonyProtocol
 
@@ -38,6 +40,10 @@ final class HeadphoneController: ObservableObject {
     private var connectObserver: IOBluetoothUserNotification?
     private var disconnectObserver: IOBluetoothUserNotification?
     private let notificationTarget = NotificationTarget()
+
+    nonisolated static let greetingKey = "spokenGreeting"
+    private let speech = AVSpeechSynthesizer()
+    private var greetWhenConnected = false
 
     init() {
         selectedDeviceID = UserDefaults.standard.string(forKey: "selectedDeviceID")
@@ -111,7 +117,11 @@ final class HeadphoneController: ObservableObject {
         session.onUpdate = { [weak self, weak session] _ in
             guard let self, let session else { return }
             self.state = session.state
-            if self.connection == .connecting { self.connection = .connected }
+            if self.connection == .connecting {
+                self.connection = .connected
+                if self.greetWhenConnected { self.greet() }
+                self.greetWhenConnected = false
+            }
         }
 
         transport.onOpen = { [weak self, weak session] in
@@ -152,6 +162,48 @@ final class HeadphoneController: ObservableObject {
         transport.open()
     }
 
+    /// Called every second by the menu, whose view can outlive its window: skip while nothing is on screen.
+    func pollSoundPressure() {
+        guard connection == .connected, NSApp.windows.contains(where: { $0.isVisible && $0.frame.width > 300 }) else { return }
+        session?.refreshSoundPressure()
+    }
+
+    /// The headphones have no greeting of their own over this connection, so the Mac speaks it.
+    private func greet() {
+        guard UserDefaults.standard.object(forKey: Self.greetingKey) as? Bool ?? true,
+              let address = selectedDeviceID else { return }
+        Task {
+            // Wait until macOS plays through the headphones, so it never comes out of the speakers.
+            for _ in 0..<20 {
+                if connection != .connected { return }
+                if Self.defaultOutputUID()?.localizedCaseInsensitiveContains(address) == true {
+                    let utterance = AVSpeechUtterance(string: spokenGreeting(at: Date()))
+                    utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
+                    speech.speak(utterance)
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+            appendLog("No greeting: the headphones aren't the Mac's sound output")
+        }
+    }
+
+    /// Bluetooth outputs have the device's address in their UID, e.g. "AA-BB-CC-DD-EE-FF:output".
+    private static func defaultOutputUID() -> String? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var device = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr
+        else { return nil }
+        address.mSelector = kAudioDevicePropertyDeviceUID
+        var uid: Unmanaged<CFString>?
+        size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &uid) == noErr else { return nil }
+        return uid?.takeRetainedValue() as String?
+    }
+
     func disconnect() {
         teardown()
         connection = .disconnected
@@ -176,6 +228,7 @@ final class HeadphoneController: ObservableObject {
         refreshPairedDevices()
         if device.addressString == selectedDeviceID || selectedDeviceID == nil {
             selectedDeviceID = device.addressString
+            if connection != .connected { greetWhenConnected = true }
             // Give the audio profiles a moment to settle before opening RFCOMM.
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 1_500_000_000)

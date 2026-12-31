@@ -82,7 +82,7 @@ private struct HeaderView: View {
                         }
                     }
                     if state.measuresSoundPressure {
-                        Label(state.soundPressure.map { "\($0) dB" } ?? "– dB", systemImage: "ear")
+                        Label("\(state.soundPressure ?? 0) dB", systemImage: "ear")
                             .monospacedDigit()
                             .help("Sound level at your ears, measured by the headphones while something plays")
                     }

@@ -333,4 +333,9 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(ModelColor.blue.title(for: "WH-CH530"), "Cobalt")
         XCTAssertEqual(ModelColor.violet.title(for: "WH-1000XM4C"), "Lavender")
     }
+
+    func testSilenceHasNoSoundPressure() {
+        XCTAssertEqual(Decoder.decode(type: .command2, payload: [0x5b, 0x00, 0xff, 0x00]), .soundPressure(nil))
+        XCTAssertEqual(Decoder.decode(type: .command2, payload: [0x5b, 0x00, 0x42, 0x00]), .soundPressure(66))
+    }
 }

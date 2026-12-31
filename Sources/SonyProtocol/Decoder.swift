@@ -177,9 +177,9 @@ public enum Decoder {
             return .sourceDevicesChanged
 
         case Code.safeListeningRet:
-            // [code, type, level, errorCause]
+            // [code, type, level, errorCause]; level 0xff = no sound to measure
             guard p.count >= 3 else { return nil }
-            return .soundPressure(p[2] == 0 ? nil : Int(p[2]))
+            return .soundPressure(p[2] == 0 || p[2] == 0xff ? nil : Int(p[2]))
 
         default:
             return nil

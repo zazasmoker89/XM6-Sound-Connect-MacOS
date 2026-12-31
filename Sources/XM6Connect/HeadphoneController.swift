@@ -163,16 +163,18 @@ final class HeadphoneController: ObservableObject {
 
     // MARK: Connection
 
-    func connect() {
+    /// `force` (the user pressed Connect) tries the selected headphones even if macOS says they aren't connected.
+    func connect(force: Bool = false) {
         guard connection != .connecting, connection != .connected else { return }
         refreshPairedDevices()
-        guard selectedDeviceID != nil else {
+        guard let selected = selectedDeviceID else {
             connection = .noDevice
             return
         }
+        if force { appendLog("Connect pressed; sound device present: \(MacAudio.hasDevice(bluetoothAddress: selected))") }
         // Only try when headphones are actually connected to this Mac; the
         // connect notification will call us again when they are.
-        guard let device = connectedDevice() else {
+        guard let device = connectedDevice() ?? (force ? IOBluetoothDevice(addressString: selected) : nil) else {
             connection = .disconnected
             return
         }
@@ -204,14 +206,17 @@ final class HeadphoneController: ObservableObject {
         }
         transport.onClose = { [weak self] error in
             guard let self else { return }
+            let wasConnected = self.connection == .connected
             self.teardown()
             if let error {
                 self.connection = .failed(error.localizedDescription)
                 self.appendLog("Closed: \(error.localizedDescription)")
             } else {
-                self.connection = .disconnected
-                self.appendLog("Disconnected")
-                self.connectSoon() // The headphones may still be there.
+                // The channel can close while the headphones stay connected; don't call that "not connected".
+                self.connection = self.connectedDevice() == nil ? .disconnected
+                    : .failed("The headphones closed the control channel. If Sound Connect is open on your phone, close it. Trying again…")
+                self.appendLog("Control channel closed")
+                if wasConnected { self.connectSoon() }
             }
         }
 
@@ -265,7 +270,9 @@ final class HeadphoneController: ObservableObject {
     /// The selected headphones if they are connected to this Mac, otherwise any other connected Sony pair.
     private func connectedDevice() -> IOBluetoothDevice? {
         let devices = ((IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? [])
-            .filter { $0.isConnected() && Self.looksLikeSony($0.name ?? "") }
+            .filter { Self.looksLikeSony($0.name ?? "") }
+            // isConnected() can wrongly say no while sound already plays through the headphones.
+            .filter { $0.isConnected() || MacAudio.hasDevice(bluetoothAddress: $0.addressString ?? "-") }
         return devices.first { $0.addressString == selectedDeviceID } ?? devices.first
     }
 

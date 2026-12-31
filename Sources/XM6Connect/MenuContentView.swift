@@ -36,12 +36,12 @@ struct MenuContentView: View {
             case .disconnected:
                 Text("Headphones aren't connected to this Mac.")
                     .foregroundStyle(.secondary)
-                Button("Connect") { controller.connect() }
+                Button("Connect") { controller.connect(force: true) }
             case .failed(let message):
                 Text(message)
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Try Again") { controller.connect() }
+                Button("Try Again") { controller.connect(force: true) }
             }
 
             Divider()

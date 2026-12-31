@@ -8,14 +8,23 @@ enum MacAudio {
     static func outputUID() -> String? { uid(of: defaultDevice(kAudioHardwarePropertyDefaultOutputDevice)) }
     static func inputUID() -> String? { uid(of: defaultDevice(kAudioHardwarePropertyDefaultInputDevice)) }
 
-    /// The built-in microphone; nil on Macs without one, such as a Mac mini.
-    static func builtInMicrophone() -> AudioObjectID? {
+    /// Whether the Mac has a sound device for this Bluetooth address, which it only has while connected.
+    static func hasDevice(bluetoothAddress: String) -> Bool {
+        devices().contains { uid(of: $0)?.localizedCaseInsensitiveContains(bluetoothAddress) == true }
+    }
+
+    private static func devices() -> [AudioObjectID] {
         var address = property(kAudioHardwarePropertyDevices)
         var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return nil }
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
         var devices = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &devices) == noErr else { return nil }
-        return devices.first { device in
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &devices) == noErr else { return [] }
+        return devices
+    }
+
+    /// The built-in microphone; nil on Macs without one, such as a Mac mini.
+    static func builtInMicrophone() -> AudioObjectID? {
+        devices().first { device in
             var address = property(kAudioDevicePropertyTransportType)
             var transport: UInt32 = 0
             var size = UInt32(MemoryLayout<UInt32>.size)

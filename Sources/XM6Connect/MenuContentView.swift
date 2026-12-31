@@ -73,7 +73,7 @@ private struct HeaderView: View {
                                 .fill(color.swatch)
                                 .overlay(Circle().strokeBorder(.secondary, lineWidth: 0.5))
                                 .frame(width: 14, height: 14)
-                            Text(color.title)
+                            Text(color.title(for: state.modelName ?? controller.deviceName))
                         }
                     }
                     if state.measuresSoundPressure {
@@ -487,9 +487,9 @@ extension ModelColor {
         case .silver: return Color(red: 0.80, green: 0.80, blue: 0.78)
         case .red: return .red
         case .blue: return Color(red: 0.15, green: 0.20, blue: 0.35)
-        case .pink: return .pink
+        case .pink: return Color(red: 0.87, green: 0.73, blue: 0.70)
         case .yellow: return .yellow
-        case .green: return .green
+        case .green: return Color(red: 0.54, green: 0.59, blue: 0.49)
         case .gray: return .gray
         case .gold: return Color(red: 0.83, green: 0.69, blue: 0.40)
         case .cream: return Color(red: 0.95, green: 0.91, blue: 0.80)

@@ -323,4 +323,11 @@ final class SessionTests: XCTestCase {
         XCTAssertTrue(greeting(18).hasPrefix("Good evening"))
         XCTAssertTrue(greeting(4).hasPrefix("Good evening"))
     }
+
+    func testColorNamesDependOnModel() {
+        XCTAssertEqual(ModelColor.pink.title(for: "WH-1000XM6"), "Sand Pink")
+        XCTAssertEqual(ModelColor.pink.title(for: "WH-1000XM5"), "Smoky Pink")
+        XCTAssertEqual(ModelColor.blue.title(for: "WH-1000XM6"), "Midnight Blue")
+        XCTAssertEqual(ModelColor.blue.title(for: "LinkBuds S"), "Blue")
+    }
 }

@@ -42,6 +42,7 @@ final class HeadphoneController: ObservableObject {
     private var session: Session?
     private var tickTimer: Timer?
     private var batteryTimer: Timer?
+    private var retryTimer: Timer?
     private var connectObserver: IOBluetoothUserNotification?
     private var disconnectObserver: IOBluetoothUserNotification?
     private let notificationTarget = NotificationTarget()
@@ -80,6 +81,14 @@ final class HeadphoneController: ObservableObject {
         }
         installShortcutHandler()
         updateShortcut()
+        // Bluetooth notifications can be missed and the control channel can drop while the headphones stay connected.
+        retryTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.connection != .connecting, self.connection != .connected,
+                      self.connectedDevice() != nil else { return }
+                self.connect()
+            }
+        }
         connect()
     }
 
@@ -157,16 +166,17 @@ final class HeadphoneController: ObservableObject {
     func connect() {
         guard connection != .connecting, connection != .connected else { return }
         refreshPairedDevices()
-        guard let id = selectedDeviceID, let device = IOBluetoothDevice(addressString: id) else {
+        guard selectedDeviceID != nil else {
             connection = .noDevice
             return
         }
-        // Only try when the headphones are actually connected to this Mac; the
+        // Only try when headphones are actually connected to this Mac; the
         // connect notification will call us again when they are.
-        guard device.isConnected() else {
+        guard let device = connectedDevice() else {
             connection = .disconnected
             return
         }
+        if let address = device.addressString, address != selectedDeviceID { selectedDeviceID = address }
 
         connection = .connecting
         let transport = BluetoothTransport(device: device)
@@ -201,6 +211,7 @@ final class HeadphoneController: ObservableObject {
             } else {
                 self.connection = .disconnected
                 self.appendLog("Disconnected")
+                self.connectSoon() // The headphones may still be there.
             }
         }
 
@@ -251,6 +262,20 @@ final class HeadphoneController: ObservableObject {
         }
     }
 
+    /// The selected headphones if they are connected to this Mac, otherwise any other connected Sony pair.
+    private func connectedDevice() -> IOBluetoothDevice? {
+        let devices = ((IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? [])
+            .filter { $0.isConnected() && Self.looksLikeSony($0.name ?? "") }
+        return devices.first { $0.addressString == selectedDeviceID } ?? devices.first
+    }
+
+    private func connectSoon() {
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            self?.connect()
+        }
+    }
+
     func disconnect() {
         teardown()
         connection = .disconnected
@@ -271,15 +296,10 @@ final class HeadphoneController: ObservableObject {
     fileprivate func handleDeviceConnected(_ device: IOBluetoothDevice) {
         guard let name = device.name, Self.looksLikeSony(name) else { return }
         refreshPairedDevices()
-        if device.addressString == selectedDeviceID || selectedDeviceID == nil {
-            selectedDeviceID = device.addressString
-            if connection != .connected { greetWhenConnected = true }
-            // Give the audio profiles a moment to settle before opening RFCOMM.
-            Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
-                self?.connect()
-            }
-        }
+        guard connection != .connected else { return }
+        greetWhenConnected = true
+        // Give the audio profiles a moment to settle before opening RFCOMM.
+        connectSoon()
     }
 
     fileprivate func handleDeviceDisconnected(_ device: IOBluetoothDevice) {

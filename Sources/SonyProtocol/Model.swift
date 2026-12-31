@@ -280,14 +280,25 @@ public enum ModelColor: UInt8, Sendable {
 
     /// Sony's name for the color. The headphones only report the basic color.
     public func title(for model: String) -> String {
+        if model.contains("CH530") {
+            switch self {
+            case .black: return "Matte Black"
+            case .blue: return "Cobalt"
+            case .green: return "Mint"
+            case .orange, .red: return "Coral"
+            default: return title
+            }
+        }
+        if model.contains("ULT") { return self == .gray || self == .green ? "Forest Gray" : title }
         guard model.contains("1000XM") else { return title }
         let isXM6 = model.contains("WH-1000XM6")
         switch self {
         case .silver: return "Platinum Silver"
         case .blue: return "Midnight Blue"
+        case .violet where model.contains("WH-1000XM4"): return "Lavender"
         case .pink where isXM6: return "Sand Pink"
         case .pink where model.contains("1000XM5"): return "Smoky Pink"
-        // Not known which code these two use; no other XM6 color comes close.
+        // Not known which code Sandstone and Olive Gray use; no other XM6 color comes close.
         case .cream, .gold, .brown: return isXM6 ? "Sandstone" : title
         case .green, .gray: return isXM6 ? "Olive Gray" : title
         default: return title

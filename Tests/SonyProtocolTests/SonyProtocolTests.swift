@@ -329,5 +329,7 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(ModelColor.pink.title(for: "WH-1000XM5"), "Smoky Pink")
         XCTAssertEqual(ModelColor.blue.title(for: "WH-1000XM6"), "Midnight Blue")
         XCTAssertEqual(ModelColor.blue.title(for: "LinkBuds S"), "Blue")
+        XCTAssertEqual(ModelColor.blue.title(for: "WH-CH530"), "Cobalt")
+        XCTAssertEqual(ModelColor.violet.title(for: "WH-1000XM4C"), "Lavender")
     }
 }

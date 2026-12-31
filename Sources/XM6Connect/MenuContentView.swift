@@ -38,7 +38,7 @@ struct MenuContentView: View {
                     .foregroundStyle(.secondary)
                 Button("Connect") { controller.connect(force: true) }
             case .released:
-                Text("You can use Sound Connect on your phone now. Close it there before you take control back.")
+                Text("Your phone can control the headphones now. Only one app can do that at a time.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Control from This Mac") { controller.connect(force: true) }

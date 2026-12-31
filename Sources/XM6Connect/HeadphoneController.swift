@@ -13,7 +13,7 @@ final class HeadphoneController: ObservableObject {
         case disconnected
         case connecting
         case connected
-        /// Let go so Sound Connect on the phone can take over, until the user or the headphones reconnect.
+        /// Another app, usually Sound Connect on the phone, has control or may take it, until the user or the headphones reconnect.
         case released
         case failed(String)
     }
@@ -83,12 +83,15 @@ final class HeadphoneController: ObservableObject {
         }
         installShortcutHandler()
         updateShortcut()
-        // Bluetooth notifications can be missed and the control channel can drop while the headphones stay connected.
+        // Bluetooth notifications can be missed.
         retryTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.connection != .connecting, self.connection != .connected,
-                      self.connectedDevice() != nil else { return }
-                self.connect()
+                guard let self, self.connection != .connecting, self.connection != .connected else { return }
+                if self.connectedDevice() != nil {
+                    self.connect()
+                } else if self.connection == .released {
+                    self.connection = .disconnected
+                }
             }
         }
         connect()
@@ -208,17 +211,14 @@ final class HeadphoneController: ObservableObject {
         }
         transport.onClose = { [weak self] error in
             guard let self else { return }
-            let wasConnected = self.connection == .connected
             self.teardown()
             if let error {
                 self.connection = .failed(error.localizedDescription)
                 self.appendLog("Closed: \(error.localizedDescription)")
             } else {
-                // The channel can close while the headphones stay connected; don't call that "not connected".
-                self.connection = self.connectedDevice() == nil ? .disconnected
-                    : .failed("The headphones closed the control channel. If Sound Connect is open on your phone, close it. Trying again…")
+                // The headphones close the channel when the phone's app connects. Reconnecting would kick the phone out.
+                self.connection = self.connectedDevice() == nil ? .disconnected : .released
                 self.appendLog("Control channel closed")
-                if wasConnected { self.connectSoon() }
             }
         }
 

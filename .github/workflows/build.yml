@@ -25,6 +25,17 @@ jobs:
       - name: Build app bundle
         run: ./scripts/build-app.sh
 
+      # Without headphones the icon is hidden; the app must not quit because of that.
+      - name: Check that the app keeps running
+        run: |
+          open "build/XM6 Connect.app"
+          sleep 10
+          pgrep -x XM6Connect
+          open "build/XM6 Connect.app"
+          sleep 5
+          pgrep -x XM6Connect
+          pkill -x XM6Connect
+
       - name: Zip app
         run: cd build && ditto -c -k --keepParent "XM6 Connect.app" XM6Connect.zip
 

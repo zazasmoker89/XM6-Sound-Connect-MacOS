@@ -39,7 +39,7 @@ In Settings (⌘,):
 
 When the headphones connect, the Mac says the time of day and date through them ("Good morning. Today is …"). You can turn this off in Settings.
 
-The app connects on its own whenever the headphones connect to the Mac. Changes you make with the buttons on the headphones show up live.
+The app connects on its own whenever the headphones connect to the Mac. Its menu bar icon is hidden while they aren't connected; open the app again to show it, for example to reach Settings or Quit. Changes you make with the buttons on the headphones show up live.
 
 ### What Sound Connect has and this app doesn't
 

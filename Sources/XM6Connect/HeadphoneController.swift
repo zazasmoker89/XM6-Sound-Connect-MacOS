@@ -29,6 +29,11 @@ final class HeadphoneController: ObservableObject {
     }
     @Published private(set) var log: [String] = []
 
+    /// The menu bar icon is hidden without headphones, until the user opens the app again.
+    var showsIcon: Bool { iconRequested || (connection != .disconnected && connection != .noDevice) }
+    @Published private var iconRequested = false
+    func requestIcon() { iconRequested = true }
+
     var deviceName: String {
         pairedDevices.first { $0.id == selectedDeviceID }?.name ?? "Sony headphones"
     }
@@ -174,6 +179,7 @@ final class HeadphoneController: ObservableObject {
             self.state = session.state
             if self.connection == .connecting {
                 self.connection = .connected
+                self.iconRequested = false
                 if self.greetWhenConnected { self.greet() }
                 self.greetWhenConnected = false
             }
@@ -201,6 +207,8 @@ final class HeadphoneController: ObservableObject {
         self.transport = transport
         self.session = session
 
+        // Kept after a failed connection, to notice when the headphones leave.
+        disconnectObserver?.unregister()
         disconnectObserver = device.register(
             forDisconnectNotification: notificationTarget,
             selector: #selector(NotificationTarget.deviceDisconnected(_:device:))
@@ -253,8 +261,6 @@ final class HeadphoneController: ObservableObject {
         batteryTimer?.invalidate()
         tickTimer = nil
         batteryTimer = nil
-        disconnectObserver?.unregister()
-        disconnectObserver = nil
         transport?.onClose = nil
         transport?.close()
         transport = nil

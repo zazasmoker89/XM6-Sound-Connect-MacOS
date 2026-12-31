@@ -4,10 +4,11 @@ import SonyProtocol
 
 @main
 struct XM6ConnectApp: App {
-    @StateObject private var controller = HeadphoneController()
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+    @StateObject private var controller = AppDelegate.controller
 
     var body: some Scene {
-        MenuBarExtra {
+        MenuBarExtra(isInserted: Binding(get: { controller.showsIcon }, set: { _ in })) {
             MenuContentView()
                 .environmentObject(controller)
         } label: {
@@ -19,6 +20,16 @@ struct XM6ConnectApp: App {
             SettingsView()
                 .environmentObject(controller)
         }
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    @MainActor static let controller = HeadphoneController()
+
+    /// Opening the app again brings back the hidden icon, and with it Settings and Quit.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        Task { @MainActor in Self.controller.requestIcon() }
+        return true
     }
 }
 

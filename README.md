@@ -20,7 +20,7 @@ From the menu bar:
 - The headphones' color, battery level and audio codec, plus the live sound level at your ears (dB) on models that measure it
 - Noise Cancelling / Ambient Sound / Off, ambient level (1–20), Focus on Voice, and Auto Ambient Sound
 - Listening mode: Standard, Background Music (with room size) and Cinema
-- Equalizer: the XM6's 10-band EQ (31 Hz–16 kHz, ±6) and its presets (Heavy, Clear, Hard, Soft, Custom, User 1–5). Older models get Clear Bass plus 5 bands.
+- Equalizer: the XM6's 10-band EQ (31 Hz–16 kHz, ±6) and its presets (Heavy, Clear, Hard, Soft, Custom, User 1–2). Older models get Clear Bass plus 5 bands.
 - **Auto** button in the equalizer: brings the WH-1000XM3–XM6 and WF-1000XM3–XM5 close to the Harman target, a sound most listeners prefer, using measurements from [AutoEq](https://github.com/jaakkopasanen/AutoEq). It replaces the bands of your custom preset. Sony doesn't publish how its equalizer filters work, so the result is an approximation.
 - Choose which device plays when the headphones are connected to two (for example your phone and Mac)
 - Now playing, play/pause/next/previous and headphone volume

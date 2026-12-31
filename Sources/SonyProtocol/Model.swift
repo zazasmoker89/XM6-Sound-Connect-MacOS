@@ -65,8 +65,8 @@ public enum EqualizerLayout: Equatable, Sendable {
             return [.off, .bright, .excited, .mellow, .relaxed, .vocal, .trebleBoost, .bassBoost, .speech,
                     .custom, .user1, .user2]
         case .tenBand:
-            // Firmware 3.x rejects the older preset codes.
-            return [.heavy, .clear, .hard, .soft, .custom, .user1, .user2, .user3, .user4, .user5]
+            // Firmware 3.x rejects the older preset codes, and the WH-1000XM6 falls back from User 3 to 5.
+            return [.heavy, .clear, .hard, .soft, .custom, .user1, .user2]
         }
     }
 }
@@ -94,9 +94,6 @@ public struct EqualizerPreset: Hashable, Sendable, Identifiable {
     public static let custom = EqualizerPreset(rawValue: 0xa0)
     public static let user1 = EqualizerPreset(rawValue: 0xa1)
     public static let user2 = EqualizerPreset(rawValue: 0xa2)
-    public static let user3 = EqualizerPreset(rawValue: 0xa3)
-    public static let user4 = EqualizerPreset(rawValue: 0xa4)
-    public static let user5 = EqualizerPreset(rawValue: 0xa5)
 
     /// Whether band edits can be saved into this preset.
     public var isCustomizable: Bool { (0xa0...0xa5).contains(rawValue) }

@@ -278,6 +278,7 @@ private struct EqualizerSection: View {
                 }
                 .frame(maxWidth: .infinity)
 
+                let correction = AutoEq.correction(for: controller.state.modelName ?? controller.deviceName, current: current)
                 HStack {
                     if !current.preset.isCustomizable {
                         Text("Moving a slider switches to Custom.")
@@ -285,13 +286,18 @@ private struct EqualizerSection: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if let correction = AutoEq.correction(for: controller.state.modelName ?? controller.deviceName, current: current) {
-                        Button("AutoEq") { controller.setEqualizerBands(correction) }
+                    if let correction {
+                        Button("Auto") { controller.setEqualizerBands(correction) }
                             .controlSize(.small)
-                            .help("Correct the sound of this model using AutoEq's measurements. Replaces the bands of your custom preset.")
                     }
                     Button("Reset to Flat") { controller.setEqualizerBands(current.flattened) }
                         .controlSize(.small)
+                }
+                if correction != nil {
+                    Text("Auto brings this model close to the Harman target, a sound most listeners prefer. It replaces your custom bands.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

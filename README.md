@@ -21,7 +21,7 @@ From the menu bar:
 - Noise Cancelling / Ambient Sound / Off, ambient level (1–20), Focus on Voice, and Auto Ambient Sound
 - Listening mode: Standard, Background Music (with room size) and Cinema
 - Equalizer: the XM6's 10-band EQ (31 Hz–16 kHz, ±6) and its presets (Heavy, Clear, Hard, Soft, Custom, User 1–5). Older models get Clear Bass plus 5 bands.
-- **AutoEq** button: corrects the sound of the WH-1000XM3–XM6 and WF-1000XM3–XM5 using measurements from [AutoEq](https://github.com/jaakkopasanen/AutoEq). It replaces the bands of your custom preset. Sony doesn't publish how its equalizer filters work, so the result is an approximation.
+- **Auto** button in the equalizer: brings the WH-1000XM3–XM6 and WF-1000XM3–XM5 close to the Harman target, a sound most listeners prefer, using measurements from [AutoEq](https://github.com/jaakkopasanen/AutoEq). It replaces the bands of your custom preset. Sony doesn't publish how its equalizer filters work, so the result is an approximation.
 - Choose which device plays when the headphones are connected to two (for example your phone and Mac)
 - Now playing, play/pause/next/previous and headphone volume
 
@@ -103,13 +103,13 @@ The protocol knowledge comes from community reverse-engineering, especially the 
 
 ## Status and known gaps
 
-This is an early version. The basics work on a real WH-1000XM6. The equalizer, listening modes, playback controls, multipoint list, AutoEq, the spoken greeting, the shortcut and the microphone setting are newer and not yet confirmed on hardware.
+This is an early version. The basics work on a real WH-1000XM6. The equalizer, listening modes, playback controls, multipoint list, the Auto equalizer, the spoken greeting, the shortcut and the microphone setting are newer and not yet confirmed on hardware.
 
 If something doesn't work, open **Settings › Log**, copy the log, and open an issue with it. The raw bytes are usually enough to fix the command.
 
 ## Credits
 
-The AutoEq settings are fitted to error curves from [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen (MIT), based on measurements by Kuulokenurkka (WH-1000XM6) and oratory1990 (the other models).
+The Auto equalizer settings are fitted to error curves from [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen (MIT), based on measurements by Kuulokenurkka (WH-1000XM6) and oratory1990 (the other models).
 
 ## License
 

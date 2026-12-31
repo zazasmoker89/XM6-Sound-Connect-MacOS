@@ -298,8 +298,8 @@ public enum ModelColor: UInt8, Sendable {
         case .violet where model.contains("WH-1000XM4"): return "Lavender"
         case .pink where isXM6: return "Sand Pink"
         case .pink where model.contains("1000XM5"): return "Smoky Pink"
-        // Not known which code Sandstone and Olive Gray use; no other XM6 color comes close.
-        case .cream, .gold, .brown: return isXM6 ? "Sandstone" : title
+        case .brown where isXM6: return "Sandstone" // seen on real headphones
+        // Not known which code Olive Gray uses; no other XM6 color comes close.
         case .green, .gray: return isXM6 ? "Olive Gray" : title
         default: return title
         }

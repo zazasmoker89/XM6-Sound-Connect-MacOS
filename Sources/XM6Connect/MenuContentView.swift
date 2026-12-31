@@ -494,7 +494,7 @@ extension ModelColor {
         case .gold: return Color(red: 0.83, green: 0.69, blue: 0.40)
         case .cream: return Color(red: 0.95, green: 0.91, blue: 0.80)
         case .orange: return .orange
-        case .brown: return .brown
+        case .brown: return Color(red: 0.72, green: 0.63, blue: 0.57)
         case .violet: return .purple
         }
     }

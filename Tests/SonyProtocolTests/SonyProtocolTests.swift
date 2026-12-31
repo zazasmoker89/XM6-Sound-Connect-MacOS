@@ -326,6 +326,7 @@ final class SessionTests: XCTestCase {
 
     func testColorNamesDependOnModel() {
         XCTAssertEqual(ModelColor.pink.title(for: "WH-1000XM6"), "Sand Pink")
+        XCTAssertEqual(ModelColor.brown.title(for: "WH-1000XM6"), "Sandstone")
         XCTAssertEqual(ModelColor.pink.title(for: "WH-1000XM5"), "Smoky Pink")
         XCTAssertEqual(ModelColor.blue.title(for: "WH-1000XM6"), "Midnight Blue")
         XCTAssertEqual(ModelColor.blue.title(for: "LinkBuds S"), "Blue")
